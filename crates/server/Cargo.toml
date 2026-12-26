@@ -1,0 +1,33 @@
+[package]
+name = "nixsmith-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true }
+futures = { workspace = true }
+kube = { workspace = true }
+nixsmith-api = { workspace = true }
+nixsmith-cache = { workspace = true }
+nixsmith-core = { workspace = true }
+nixsmith-forge = { workspace = true }
+nixsmith-k8s = { workspace = true }
+nixsmith-login = { workspace = true }
+nixsmith-logs = { workspace = true }
+nixsmith-scheduler = { workspace = true }
+nixsmith-store = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+sqlx = { workspace = true }

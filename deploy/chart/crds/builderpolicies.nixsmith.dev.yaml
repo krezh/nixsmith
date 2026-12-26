@@ -1,0 +1,384 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: builderpolicies.nixsmith.dev
+spec:
+  group: nixsmith.dev
+  names:
+    categories:
+    - nixsmith
+    kind: BuilderPolicy
+    plural: builderpolicies
+    singular: builderpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.systems
+      name: Systems
+      type: string
+    - jsonPath: .spec.privileged
+      name: Privileged
+      type: boolean
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: How the pods that evaluate and build are set up.
+        properties:
+          spec:
+            description: How the pods that evaluate and build are set up.
+            properties:
+              bigDerivations:
+                description: Names of derivations that get a pod of their own, with or without a version.
+                items:
+                  type: string
+                type: array
+              builder:
+                description: What is not set here comes from the server's configuration.
+                nullable: true
+                properties:
+                  maxMemory:
+                    description: A pod that ran out of memory is replaced by one with twice as much, up to this.
+                    maxLength: 16
+                    nullable: true
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be a size in Mi, Gi or Ti, such as 16Gi
+                      rule: self.matches('^[1-9][0-9]*(Mi|Gi|Ti)$')
+                  resources:
+                    description: ResourceRequirements describes the compute resource requirements.
+                    nullable: true
+                    properties:
+                      claims:
+                        description: |-
+                          Claims lists the names of resources, defined in spec.resourceClaims, that are used by this container.
+
+                          This field depends on the DynamicResourceAllocation feature gate.
+
+                          This field is immutable. It can only be set for containers.
+                        items:
+                          description: ResourceClaim references one entry in PodSpec.ResourceClaims.
+                          properties:
+                            name:
+                              description: >-
+                                Name must match the name of one entry in pod.spec.resourceClaims of the Pod
+                                where this field is used. It makes that resource available inside a container.
+                              type: string
+                            request:
+                              description: >-
+                                Request is the name chosen for a request in the referenced claim. If empty,
+                                everything from the claim is made available, otherwise only the result of this
+                                request.
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        type: array
+                      limits:
+                        additionalProperties:
+                          description: |-
+                            Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.
+
+                            The serialization format is:
+
+                            ``` <quantity>        ::= <signedNumber><suffix>
+
+                            	(Note that <suffix> may be empty, from the "" case in <decimalSI>.)
+
+                            <digit>           ::= 0 | 1 | ... | 9 <digits>          ::= <digit> | <digit><digits> <number>          ::= <digits> | <digits>.<digits> | <digits>. | .<digits> <sign>            ::= "+" | "-" <signedNumber>    ::= <number> | <sign><number> <suffix>          ::= <binarySI> | <decimalExponent> | <decimalSI> <binarySI>        ::= Ki | Mi | Gi | Ti | Pi | Ei
+
+                            	(International System of units; See: http://physics.nist.gov/cuu/Units/binary.html)
+
+                            <decimalSI>       ::= m | "" | k | M | G | T | P | E
+
+                            	(Note that 1024 = 1Ki but 1000 = 1k; I didn't choose the capitalization.)
+
+                            <decimalExponent> ::= "e" <signedNumber> | "E" <signedNumber> ```
+
+                            No matter which of the three exponent forms is used, no quantity may represent a number greater than 2^63-1 in magnitude, nor may it have more than 3 decimal places. Numbers larger or more precise will be capped or rounded up. (E.g.: 0.1m will rounded up to 1m.) This may be extended in the future if we require larger or smaller quantities.
+
+                            When a Quantity is parsed from a string, it will remember the type of suffix it had, and will use the same type again when it is serialized.
+
+                            Before serializing, Quantity will be put in "canonical form". This means that Exponent/suffix will be adjusted up or down (with a corresponding increase or decrease in Mantissa) such that:
+
+                            - No precision is lost - No fractional digits will be emitted - The exponent (or suffix) is as large as possible.
+
+                            The sign will be omitted unless the number is negative.
+
+                            Examples:
+
+                            - 1.5 will be serialized as "1500m" - 1.5Gi will be serialized as "1536Mi"
+
+                            Note that the quantity will NEVER be internally represented by a floating point number. That is the whole point of this exercise.
+
+                            Non-canonical values will still parse as long as they are well formed, but will be re-emitted in their canonical form. (So always use canonical form, or don't diff.)
+
+                            This format is intended to make it difficult to use these numbers without writing some sort of special handling code in the hopes that that will cause implementors to also use a fixed point implementation.
+                          x-kubernetes-int-or-string: true
+                        description: "Limits describes the maximum amount of compute resources allowed. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+                        type: object
+                      requests:
+                        additionalProperties:
+                          description: |-
+                            Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.
+
+                            The serialization format is:
+
+                            ``` <quantity>        ::= <signedNumber><suffix>
+
+                            	(Note that <suffix> may be empty, from the "" case in <decimalSI>.)
+
+                            <digit>           ::= 0 | 1 | ... | 9 <digits>          ::= <digit> | <digit><digits> <number>          ::= <digits> | <digits>.<digits> | <digits>. | .<digits> <sign>            ::= "+" | "-" <signedNumber>    ::= <number> | <sign><number> <suffix>          ::= <binarySI> | <decimalExponent> | <decimalSI> <binarySI>        ::= Ki | Mi | Gi | Ti | Pi | Ei
+
+                            	(International System of units; See: http://physics.nist.gov/cuu/Units/binary.html)
+
+                            <decimalSI>       ::= m | "" | k | M | G | T | P | E
+
+                            	(Note that 1024 = 1Ki but 1000 = 1k; I didn't choose the capitalization.)
+
+                            <decimalExponent> ::= "e" <signedNumber> | "E" <signedNumber> ```
+
+                            No matter which of the three exponent forms is used, no quantity may represent a number greater than 2^63-1 in magnitude, nor may it have more than 3 decimal places. Numbers larger or more precise will be capped or rounded up. (E.g.: 0.1m will rounded up to 1m.) This may be extended in the future if we require larger or smaller quantities.
+
+                            When a Quantity is parsed from a string, it will remember the type of suffix it had, and will use the same type again when it is serialized.
+
+                            Before serializing, Quantity will be put in "canonical form". This means that Exponent/suffix will be adjusted up or down (with a corresponding increase or decrease in Mantissa) such that:
+
+                            - No precision is lost - No fractional digits will be emitted - The exponent (or suffix) is as large as possible.
+
+                            The sign will be omitted unless the number is negative.
+
+                            Examples:
+
+                            - 1.5 will be serialized as "1500m" - 1.5Gi will be serialized as "1536Mi"
+
+                            Note that the quantity will NEVER be internally represented by a floating point number. That is the whole point of this exercise.
+
+                            Non-canonical values will still parse as long as they are well formed, but will be re-emitted in their canonical form. (So always use canonical form, or don't diff.)
+
+                            This format is intended to make it difficult to use these numbers without writing some sort of special handling code in the hopes that that will cause implementors to also use a fixed point implementation.
+                          x-kubernetes-int-or-string: true
+                        description: "Requests describes the minimum amount of compute resources required. If Requests is omitted for a container, it defaults to Limits if that is explicitly specified, otherwise to an implementation-defined value. Requests cannot exceed Limits. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+                        type: object
+                    type: object
+                  timeout:
+                    maxLength: 16
+                    nullable: true
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be a number of minutes or hours, such as 90m
+                      rule: self.matches('^[1-9][0-9]*[mh]$')
+                type: object
+              evaluator:
+                description: What is not set here comes from the server's configuration.
+                nullable: true
+                properties:
+                  maxMemory:
+                    description: A pod that ran out of memory is replaced by one with twice as much, up to this.
+                    maxLength: 16
+                    nullable: true
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be a size in Mi, Gi or Ti, such as 16Gi
+                      rule: self.matches('^[1-9][0-9]*(Mi|Gi|Ti)$')
+                  resources:
+                    description: ResourceRequirements describes the compute resource requirements.
+                    nullable: true
+                    properties:
+                      claims:
+                        description: |-
+                          Claims lists the names of resources, defined in spec.resourceClaims, that are used by this container.
+
+                          This field depends on the DynamicResourceAllocation feature gate.
+
+                          This field is immutable. It can only be set for containers.
+                        items:
+                          description: ResourceClaim references one entry in PodSpec.ResourceClaims.
+                          properties:
+                            name:
+                              description: >-
+                                Name must match the name of one entry in pod.spec.resourceClaims of the Pod
+                                where this field is used. It makes that resource available inside a container.
+                              type: string
+                            request:
+                              description: >-
+                                Request is the name chosen for a request in the referenced claim. If empty,
+                                everything from the claim is made available, otherwise only the result of this
+                                request.
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        type: array
+                      limits:
+                        additionalProperties:
+                          description: |-
+                            Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.
+
+                            The serialization format is:
+
+                            ``` <quantity>        ::= <signedNumber><suffix>
+
+                            	(Note that <suffix> may be empty, from the "" case in <decimalSI>.)
+
+                            <digit>           ::= 0 | 1 | ... | 9 <digits>          ::= <digit> | <digit><digits> <number>          ::= <digits> | <digits>.<digits> | <digits>. | .<digits> <sign>            ::= "+" | "-" <signedNumber>    ::= <number> | <sign><number> <suffix>          ::= <binarySI> | <decimalExponent> | <decimalSI> <binarySI>        ::= Ki | Mi | Gi | Ti | Pi | Ei
+
+                            	(International System of units; See: http://physics.nist.gov/cuu/Units/binary.html)
+
+                            <decimalSI>       ::= m | "" | k | M | G | T | P | E
+
+                            	(Note that 1024 = 1Ki but 1000 = 1k; I didn't choose the capitalization.)
+
+                            <decimalExponent> ::= "e" <signedNumber> | "E" <signedNumber> ```
+
+                            No matter which of the three exponent forms is used, no quantity may represent a number greater than 2^63-1 in magnitude, nor may it have more than 3 decimal places. Numbers larger or more precise will be capped or rounded up. (E.g.: 0.1m will rounded up to 1m.) This may be extended in the future if we require larger or smaller quantities.
+
+                            When a Quantity is parsed from a string, it will remember the type of suffix it had, and will use the same type again when it is serialized.
+
+                            Before serializing, Quantity will be put in "canonical form". This means that Exponent/suffix will be adjusted up or down (with a corresponding increase or decrease in Mantissa) such that:
+
+                            - No precision is lost - No fractional digits will be emitted - The exponent (or suffix) is as large as possible.
+
+                            The sign will be omitted unless the number is negative.
+
+                            Examples:
+
+                            - 1.5 will be serialized as "1500m" - 1.5Gi will be serialized as "1536Mi"
+
+                            Note that the quantity will NEVER be internally represented by a floating point number. That is the whole point of this exercise.
+
+                            Non-canonical values will still parse as long as they are well formed, but will be re-emitted in their canonical form. (So always use canonical form, or don't diff.)
+
+                            This format is intended to make it difficult to use these numbers without writing some sort of special handling code in the hopes that that will cause implementors to also use a fixed point implementation.
+                          x-kubernetes-int-or-string: true
+                        description: "Limits describes the maximum amount of compute resources allowed. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+                        type: object
+                      requests:
+                        additionalProperties:
+                          description: |-
+                            Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.
+
+                            The serialization format is:
+
+                            ``` <quantity>        ::= <signedNumber><suffix>
+
+                            	(Note that <suffix> may be empty, from the "" case in <decimalSI>.)
+
+                            <digit>           ::= 0 | 1 | ... | 9 <digits>          ::= <digit> | <digit><digits> <number>          ::= <digits> | <digits>.<digits> | <digits>. | .<digits> <sign>            ::= "+" | "-" <signedNumber>    ::= <number> | <sign><number> <suffix>          ::= <binarySI> | <decimalExponent> | <decimalSI> <binarySI>        ::= Ki | Mi | Gi | Ti | Pi | Ei
+
+                            	(International System of units; See: http://physics.nist.gov/cuu/Units/binary.html)
+
+                            <decimalSI>       ::= m | "" | k | M | G | T | P | E
+
+                            	(Note that 1024 = 1Ki but 1000 = 1k; I didn't choose the capitalization.)
+
+                            <decimalExponent> ::= "e" <signedNumber> | "E" <signedNumber> ```
+
+                            No matter which of the three exponent forms is used, no quantity may represent a number greater than 2^63-1 in magnitude, nor may it have more than 3 decimal places. Numbers larger or more precise will be capped or rounded up. (E.g.: 0.1m will rounded up to 1m.) This may be extended in the future if we require larger or smaller quantities.
+
+                            When a Quantity is parsed from a string, it will remember the type of suffix it had, and will use the same type again when it is serialized.
+
+                            Before serializing, Quantity will be put in "canonical form". This means that Exponent/suffix will be adjusted up or down (with a corresponding increase or decrease in Mantissa) such that:
+
+                            - No precision is lost - No fractional digits will be emitted - The exponent (or suffix) is as large as possible.
+
+                            The sign will be omitted unless the number is negative.
+
+                            Examples:
+
+                            - 1.5 will be serialized as "1500m" - 1.5Gi will be serialized as "1536Mi"
+
+                            Note that the quantity will NEVER be internally represented by a floating point number. That is the whole point of this exercise.
+
+                            Non-canonical values will still parse as long as they are well formed, but will be re-emitted in their canonical form. (So always use canonical form, or don't diff.)
+
+                            This format is intended to make it difficult to use these numbers without writing some sort of special handling code in the hopes that that will cause implementors to also use a fixed point implementation.
+                          x-kubernetes-int-or-string: true
+                        description: "Requests describes the minimum amount of compute resources required. If Requests is omitted for a container, it defaults to Limits if that is explicitly specified, otherwise to an implementation-defined value. Requests cannot exceed Limits. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+                        type: object
+                    type: object
+                  timeout:
+                    maxLength: 16
+                    nullable: true
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be a number of minutes or hours, such as 90m
+                      rule: self.matches('^[1-9][0-9]*[mh]$')
+                type: object
+              features:
+                default:
+                - benchmark
+                - big-parallel
+                description: Nix system features that the pods offer.
+                items:
+                  type: string
+                type: array
+              nodeSelector:
+                additionalProperties:
+                  type: string
+                type: object
+              privileged:
+                default: false
+                description: Runs trusted builds in privileged pods. Never applies to untrusted builds.
+                type: boolean
+              seccompProfile:
+                default: nixsmith/builder.json
+                description: "`Unconfined`, or the path of a profile on the nodes, relative to the kubelet's seccomp folder."
+                maxLength: 255
+                type: string
+                x-kubernetes-validations:
+                - message: must be Unconfined, or a path relative to the kubelet's seccomp folder
+                  rule: self != '' && !self.startsWith('/') && !self.contains('..')
+              systems:
+                default:
+                - x86_64-linux
+                items:
+                  type: string
+                minItems: 1
+                type: array
+              tolerations:
+                items:
+                  description: >-
+                    The pod this Toleration is attached to tolerates any taint that matches the
+                    triple <key,value,effect> using the matching operator <operator>.
+                  properties:
+                    effect:
+                      description: >-
+                        Effect indicates the taint effect to match. Empty means match all taint
+                        effects. When specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute.
+                      type: string
+                    key:
+                      description: >-
+                        Key is the taint key that the toleration applies to. Empty means match all
+                        taint keys. If the key is empty, operator must be Exists; this combination means to
+                        match all values and all keys.
+                      type: string
+                    operator:
+                      description: >-
+                        Operator represents a key's relationship to the value. Valid operators are
+                        Exists, Equal, Lt, and Gt. Defaults to Equal. Exists is equivalent to wildcard for
+                        value, so that a pod can tolerate all taints of a particular category. Lt and Gt
+                        perform numeric comparisons (requires feature gate
+                        TaintTolerationComparisonOperators).
+                      type: string
+                    tolerationSeconds:
+                      description: >-
+                        TolerationSeconds represents the period of time the toleration (which must be
+                        of effect NoExecute, otherwise this field is ignored) tolerates the taint. By
+                        default, it is not set, which means tolerate the taint forever (do not evict). Zero
+                        and negative values will be treated as 0 (evict immediately) by the system.
+                      format: int64
+                      type: integer
+                    value:
+                      description: >-
+                        Value is the taint value the toleration matches to. If the operator is Exists,
+                        the value should be empty, otherwise just a regular string.
+                      type: string
+                  type: object
+                type: array
+            type: object
+        required:
+        - spec
+        title: BuilderPolicy
+        type: object
+    served: true
+    storage: true

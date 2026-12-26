@@ -1,0 +1,37 @@
+{{- if eq (include "nixsmith.workerNamespace" .) .Release.Namespace }}
+{{- fail "workers.namespace has to be another namespace than the server's" }}
+{{- end }}
+{{- $class := .Values.workers.priorityClass }}
+{{- if .Values.workers.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "nixsmith.workerNamespace" . }}
+  labels:
+    {{- include "nixsmith.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: {{ .Values.workers.podSecurity }}
+{{- end }}
+{{- if $class.create }}
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "nixsmith.priorityClass" . }}
+  labels:
+    {{- include "nixsmith.labels" . | nindent 4 }}
+description: Pods that evaluate and build for Nixsmith
+value: {{ $class.value }}
+preemptionPolicy: Never
+{{- end }}
+{{- if .Values.builderPolicy.create }}
+---
+apiVersion: nixsmith.dev/v1alpha1
+kind: BuilderPolicy
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nixsmith.labels" . | nindent 4 }}
+spec:
+  {{- toYaml .Values.builderPolicy.spec | nindent 2 }}
+{{- end }}

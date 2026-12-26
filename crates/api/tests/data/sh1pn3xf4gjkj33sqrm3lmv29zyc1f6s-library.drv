@@ -1,0 +1,1 @@
+Derive([("out","/nix/store/b3iklvnq3ki6wqac9gjqg895538mld2m-library","","")],[],["/nix/store/ig2z9b3kadrgn46izr32br97x62w9dv6-library-source"],"x86_64-linux","/bin/sh",[],[("builder","/bin/sh"),("name","library"),("out","/nix/store/b3iklvnq3ki6wqac9gjqg895538mld2m-library"),("source","/nix/store/ig2z9b3kadrgn46izr32br97x62w9dv6-library-source"),("system","x86_64-linux")])

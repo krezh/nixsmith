@@ -1,0 +1,51 @@
+/// Each workspace crate, with the workspace crates it may depend on.
+pub const ALLOWED: &[(&str, &[&str])] = &[
+    (
+        "nixsmith-api",
+        &[
+            "nixsmith-cache",
+            "nixsmith-core",
+            "nixsmith-forge",
+            "nixsmith-login",
+            "nixsmith-logs",
+            "nixsmith-store",
+        ],
+    ),
+    (
+        "nixsmith-builder",
+        &["nixsmith-core", "nixsmith-engine", "nixsmith-worker"],
+    ),
+    ("nixsmith-cache", &["nixsmith-core", "nixsmith-store"]),
+    ("nixsmith-cli", &["nixsmith-client", "nixsmith-core"]),
+    ("nixsmith-client", &["nixsmith-core"]),
+    ("nixsmith-core", &[]),
+    ("nixsmith-engine", &["nixsmith-core"]),
+    ("nixsmith-eval", &["nixsmith-core"]),
+    (
+        "nixsmith-evaluator",
+        &["nixsmith-core", "nixsmith-eval", "nixsmith-worker"],
+    ),
+    ("nixsmith-forge", &["nixsmith-core"]),
+    ("nixsmith-k8s", &["nixsmith-core"]),
+    ("nixsmith-login", &[]),
+    ("nixsmith-logs", &["nixsmith-core", "nixsmith-store"]),
+    ("nixsmith-scheduler", &["nixsmith-core"]),
+    (
+        "nixsmith-server",
+        &[
+            "nixsmith-api",
+            "nixsmith-cache",
+            "nixsmith-core",
+            "nixsmith-forge",
+            "nixsmith-k8s",
+            "nixsmith-login",
+            "nixsmith-logs",
+            "nixsmith-scheduler",
+            "nixsmith-store",
+        ],
+    ),
+    ("nixsmith-store", &["nixsmith-core"]),
+    ("nixsmith-structure", &[]),
+    ("nixsmith-web", &["nixsmith-core"]),
+    ("nixsmith-worker", &["nixsmith-client", "nixsmith-core"]),
+];

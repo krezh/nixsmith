@@ -1,0 +1,141 @@
+@font-face {
+  font-family: Figtree;
+  src: url("/fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #0e1116);
+  --ink: light-dark(#101318, #eef0f3);
+  --soft: light-dark(#59606b, #9ca4b0);
+  --line: light-dark(#e2e4e7, #282e37);
+  --face: light-dark(#f4f4f2, #171b22);
+  --run: light-dark(#0a5cff, #6b9dff);
+  --bad: light-dark(#cf1f19, #ff7468);
+  --warn: light-dark(#935700, #ffbd45);
+  --wait: light-dark(#a9afb8, #59616d);
+  --done: var(--ink);
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.5 Figtree,
+    system-ui,
+    sans-serif;
+  overflow-x: clip;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid var(--run);
+  outline-offset: 2px;
+}
+.mono {
+  font-family: var(--mono);
+  font-size: 0.875em;
+}
+#app {
+  container-type: inline-size;
+  background: var(--bg);
+  min-height: 100vh;
+}
+.pad {
+  padding-inline: clamp(16px, 4cqw, 48px);
+}
+.in {
+  max-width: 1240px;
+  margin-inline: auto;
+}
+main {
+  padding-block: 28px 72px;
+}
+h1 {
+  font-weight: 800;
+  font-size: clamp(30px, 5cqw, 46px);
+  line-height: 1.05;
+  margin: 0;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+.soft {
+  color: var(--soft);
+}
+pre {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  background: var(--face);
+  border-radius: 10px;
+  font: 13.5px/1.6 var(--mono);
+  overflow-x: auto;
+  white-space: pre;
+}
+.acts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:hover {
+  opacity: 0.88;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn.line {
+  background: none;
+  color: inherit;
+  border-color: currentColor;
+}

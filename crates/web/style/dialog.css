@@ -1,0 +1,37 @@
+dialog {
+  border: 0;
+  border-radius: 16px;
+  padding: 26px;
+  width: min(460px, calc(100vw - 32px));
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 24px 70px #0006;
+}
+dialog::backdrop {
+  background: #0008;
+}
+dialog h2 {
+  font-size: 24px;
+  font-weight: 800;
+}
+dialog input {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 0 14px;
+  font-size: 16px;
+  margin: 6px 0 20px;
+}
+dialog p {
+  margin: 0 0 18px;
+  color: var(--soft);
+}
+dialog p.bad {
+  color: var(--c);
+  overflow-wrap: anywhere;
+}
+dialog .acts {
+  justify-content: flex-end;
+}

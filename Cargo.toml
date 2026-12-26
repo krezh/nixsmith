@@ -1,0 +1,113 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+nixsmith-api = { path = "crates/api" }
+nixsmith-cache = { path = "crates/cache" }
+nixsmith-client = { path = "crates/client" }
+nixsmith-core = { path = "crates/core" }
+nixsmith-engine = { path = "crates/engine" }
+nixsmith-eval = { path = "crates/eval" }
+nixsmith-forge = { path = "crates/forge" }
+nixsmith-k8s = { path = "crates/k8s" }
+nixsmith-login = { path = "crates/login" }
+nixsmith-logs = { path = "crates/logs" }
+nixsmith-scheduler = { path = "crates/scheduler" }
+nixsmith-store = { path = "crates/store" }
+nixsmith-worker = { path = "crates/worker" }
+async-compression = { version = "0.4.55", features = ["tokio", "zstd"] }
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
+axum = "0.8.9"
+base64 = "0.23.1"
+bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+ed25519-dalek = "3.0.0"
+fastcdc = { version = "5.0.0", features = ["tokio"] }
+fantoccini = { version = "0.22.2", default-features = false }
+futures = "0.3.34"
+getrandom = "0.4.4"
+gloo-net = { version = "0.8.0", default-features = false, features = ["http", "json"] }
+gloo-timers = "0.4.1"
+hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "tokio"] }
+js-sys = "0.3.107"
+leptos = { version = "0.8.23", features = ["csr"] }
+leptos_router = "0.8.17"
+k8s-openapi = { version = "0.29.0", features = ["schemars", "v1_36"] }
+kube = { version = "5.3.0", default-features = false, features = [
+  "aws-lc-rs",
+  "client",
+  "derive",
+  "runtime",
+  "rustls-tls",
+] }
+object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
+openidconnect = { version = "4.1.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "json",
+  "rustls",
+  "stream",
+] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = [
+  "macros",
+  "migrate",
+  "postgres",
+  "runtime-tokio",
+  "tls-rustls-aws-lc-rs-native-roots",
+  "uuid",
+] }
+thiserror = "2.0.24"
+tokio = { version = "1.55.0", features = [
+  "fs",
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tokio-util = { version = "0.7.20", features = ["io"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+uuid = { version = "1.30.0", features = ["serde", "v4"] }
+# Exact, because nixpkgs needs to have wasm-bindgen-cli in the same version.
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3.107", features = [
+  "Clipboard",
+  "DocumentFragment",
+  "DomTokenList",
+  "EventSource",
+  "HtmlCollection",
+  "HtmlDialogElement",
+  "MediaQueryList",
+  "MessageEvent",
+  "Navigator",
+] }
+zstd = "0.14.6"
+
+# Browsers download it, so it has to be small.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

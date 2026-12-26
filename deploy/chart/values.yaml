@@ -1,0 +1,186 @@
+# Where users and git hosts reach Nixsmith, such as https://nixsmith.example.com. Required.
+publicUrl: ""
+
+# More than one keeps the web UI and the cache available when a node fails. Only one of them at a
+# time runs the builds.
+replicas: 1
+
+images:
+  pullPolicy: IfNotPresent
+  # Only for the server. Builders and evaluators need images that can be pulled without a password.
+  pullSecrets: []
+  # Without a tag, the version of the chart is used.
+  server:
+    repository: ghcr.io/krezh/nixsmith-server
+    tag: ""
+  builder:
+    repository: ghcr.io/krezh/nixsmith-builder
+    tag: ""
+  evaluator:
+    repository: ghcr.io/krezh/nixsmith-evaluator
+    tag: ""
+
+# PostgreSQL 18 or newer. Connect directly, or through a pooler in session mode.
+database:
+  # A secret with the address, such as postgresql://user:password@host/nixsmith. Required.
+  existingSecret:
+    name: ""
+    key: uri
+
+s3:
+  # Required. A lifecycle rule should abort incomplete multipart uploads after a day.
+  bucket: ""
+  region: us-east-1
+  # Such as https://s3.example.com. Empty for AWS.
+  endpoint: ""
+  # A secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. Not needed if the service account
+  # gives access.
+  existingSecret: ""
+
+webhooks:
+  # A secret with at least 32 random characters. The secrets of all webhooks are made from it.
+  # Required.
+  existingSecret:
+    name: ""
+    key: key
+
+# Without an issuer nobody can log in, and only public repos and caches are visible.
+oidc:
+  issuer: ""
+  # Who is in this group may start, cancel and retry builds, and push to caches.
+  group: ""
+  groupsClaim: groups
+  # Empty for the usual ones.
+  scopes: []
+  existingSecret:
+    name: ""
+    clientIdKey: client-id
+    clientSecretKey: client-secret
+
+# How long the history is kept, in hours, days or weeks. Caches have their own limits.
+history:
+  logs: 90d
+  builds: 365d
+
+server:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 2Gi
+  # More environment variables, as in a container.
+  extraEnv: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Metrics for Prometheus are at /metrics on port 8081 of each server. That port is in no service.
+podMonitor:
+  # Needs the Prometheus Operator.
+  enabled: false
+  # Such as 1m. Empty for what Prometheus uses for others.
+  interval: ""
+  # Some installations of Prometheus only look at resources with certain labels.
+  labels: {}
+
+serviceAccount:
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  # Only for the type NodePort.
+  nodePort: null
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # A secret with the certificate, for the host in `publicUrl`.
+  tlsSecret: ""
+
+# For the Gateway API.
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+
+# The pods that evaluate and build.
+workers:
+  # A namespace of their own, since they need more rights than others. `<namespace>-builds` if
+  # empty.
+  namespace: ""
+  createNamespace: true
+  # The Pod Security Standard to enforce there. Has to be `privileged` if a BuilderPolicy uses
+  # `privileged` or the seccomp profile `Unconfined`.
+  podSecurity: baseline
+  # How many may exist at the same time, over all repos.
+  maxPods: 10
+  # Lets everything else go before them when a node is full.
+  priorityClass:
+    create: true
+    # `<release>-builds` if empty.
+    name: ""
+    value: -1000
+
+  # A BuilderPolicy can replace each of these.
+  builder:
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+        ephemeral-storage: 5Gi
+      limits:
+        memory: 2Gi
+        ephemeral-storage: 100Gi
+    # A build that needs more memory gets it while it runs, up to this. Has to fit on a node.
+    maxMemory: 16Gi
+    timeout: 6h
+  evaluator:
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+        ephemeral-storage: 2Gi
+      limits:
+        memory: 4Gi
+        ephemeral-storage: 20Gi
+    timeout: 30m
+
+  # Needs a network plugin that enforces network policies. Without one, builds of forks fail,
+  # because their pods check that they cannot reach the Kubernetes API. On k3s, pods can still
+  # reach services of the type NodePort on their own node.
+  networkPolicy:
+    enabled: true
+    # Builders may reach the internet, but none of these. Add the addresses of the nodes if they
+    # are not private.
+    blocked:
+      - 0.0.0.0/8
+      - 10.0.0.0/8
+      - 100.64.0.0/10
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - fc00::/7
+      - fe80::/10
+    # Egress rules of a NetworkPolicy, only for trusted code. Such as a private git host.
+    trustedEgress: []
+    # Which pods answer DNS queries.
+    dns:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+
+# The BuilderPolicy `default`, which is used by every Repository that names no other.
+builderPolicy:
+  create: true
+  # Fields as in the resource. Its seccomp profile, `nixsmith/builder.json`, has to be on every
+  # node in the kubelet's seccomp folder.
+  spec: {}

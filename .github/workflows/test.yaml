@@ -1,0 +1,60 @@
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - lint
+          - chart
+          - cli
+          - workspace-postgresql-19
+          - publish
+          - e2e
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: krezh/nix-action@d90dbf2020e6b029faed266150b54c0bc434c734 # v1.0.0
+
+      - name: Run the check
+        env:
+          CHECK: ${{ matrix.check }}
+        run: nix build --no-link -L ".#checks.x86_64-linux.${CHECK}"
+
+  success:
+    name: Success
+    needs:
+      - check
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check job results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "::error::one or more jobs did not succeed"
+          exit 1

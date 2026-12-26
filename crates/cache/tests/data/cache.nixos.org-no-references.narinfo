@@ -1,0 +1,9 @@
+StorePath: /nix/store/cq2cj9pr4p3wcpswc45b2hkxk5lkpm71-cargo-install-hook.sh
+URL: nar/0pfiwdksw76l3wi651hjrkfl5ac1dwnvbkhxq1kbxa79388n0c58.nar.zst
+Compression: zstd
+FileHash: sha256:0c6zdkri26msm09pc95x1acw4052x7g1a26lpdbdcy58xaf6s2n2
+FileSize: 829
+NarHash: sha256:0pfiwdksw76l3wi651hjrkfl5ac1dwnvbkhxq1kbxa79388n0c58
+NarSize: 2008
+Deriver: idx5k8408ywlshs33jdy2rm7nvr582wi-cargo-install-hook.sh.drv
+Sig: cache.nixos.org-1:XncN8JEXHg5T6E4eZKBQfbd0kx1833ZlzuDIKfzbHkjcoWFiOzZUWoY0ids5KrmYQZGVuSHl4IFnMXa3KtIcAQ==

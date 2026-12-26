@@ -1,0 +1,78 @@
+publicUrl: https://nixsmith.example.com:8443/
+replicas: 2
+images:
+  pullSecrets:
+    - name: registry
+  server:
+    tag: 1.2.3
+database:
+  existingSecret:
+    name: database
+    key: url
+s3:
+  bucket: nixsmith
+  endpoint: http://s3.example.com
+  existingSecret: s3
+webhooks:
+  existingSecret:
+    name: webhooks
+oidc:
+  issuer: https://id.example.com
+  group: ci
+  scopes: [openid, groups]
+  existingSecret:
+    name: oidc
+server:
+  extraEnv:
+    - name: RUST_BACKTRACE
+      value: "1"
+  podAnnotations:
+    example.com/a: b
+  nodeSelector:
+    kubernetes.io/arch: amd64
+  tolerations:
+    - operator: Exists
+  affinity:
+    nodeAffinity: {}
+podMonitor:
+  enabled: true
+  interval: 1m
+  labels:
+    release: prometheus
+serviceAccount:
+  annotations:
+    example.com/a: b
+service:
+  type: NodePort
+  nodePort: 30080
+  annotations:
+    example.com/a: b
+ingress:
+  enabled: true
+  className: public
+  tlsSecret: certificate
+  annotations:
+    example.com/a: b
+httpRoute:
+  enabled: true
+  annotations:
+    example.com/a: b
+  parentRefs:
+    - name: public
+workers:
+  namespace: builds
+  podSecurity: privileged
+  priorityClass:
+    create: false
+    name: low
+  builder:
+    resources: null
+  networkPolicy:
+    blocked: [10.0.0.0/8]
+    trustedEgress:
+      - to:
+          - ipBlock:
+              cidr: 10.1.2.3/32
+builderPolicy:
+  spec:
+    seccompProfile: Unconfined

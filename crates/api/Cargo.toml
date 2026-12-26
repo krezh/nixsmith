@@ -1,0 +1,38 @@
+[package]
+name = "nixsmith-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aws-lc-rs = { workspace = true }
+axum= { workspace = true }
+base64 = { workspace = true }
+futures = { workspace = true }
+nixsmith-cache = { workspace = true }
+nixsmith-core = { workspace = true }
+nixsmith-forge = { workspace = true }
+nixsmith-login = { workspace = true }
+nixsmith-logs = { workspace = true }
+nixsmith-store = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+async-compression = { workspace = true }
+ed25519-dalek = { workspace = true }
+nixsmith-cache = { workspace = true }
+object_store = { workspace = true }
+sqlx = { workspace = true }
+tokio-util = { workspace = true }
+zstd = { workspace = true }

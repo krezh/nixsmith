@@ -1,0 +1,23 @@
+[package]
+name = "nixsmith-logs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-compression = { workspace = true }
+futures = { workspace = true }
+nixsmith-store = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+nixsmith-core = { workspace = true }
+object_store = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }

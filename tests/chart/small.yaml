@@ -1,0 +1,9 @@
+publicUrl: https://nixsmith.example.com
+database:
+  existingSecret:
+    name: database
+s3:
+  bucket: nixsmith
+webhooks:
+  existingSecret:
+    name: webhooks

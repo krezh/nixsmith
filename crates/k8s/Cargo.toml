@@ -1,0 +1,23 @@
+[package]
+name = "nixsmith-k8s"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures = { workspace = true }
+k8s-openapi = { workspace = true }
+kube = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+nixsmith-core = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+serde-saphyr = "3.2.0"

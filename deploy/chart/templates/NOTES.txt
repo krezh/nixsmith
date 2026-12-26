@@ -1,0 +1,9 @@
+Nixsmith will be at {{ .Values.publicUrl }}
+
+Builds need the seccomp profile {{ .Values.builderPolicy.spec.seccompProfile | default "nixsmith/builder.json" }} on every node,
+in the kubelet's seccomp folder. It is deploy/seccomp/builder.json in Nixsmith's repo.
+
+Next, add a GitHost, a Cache and a Repository in the namespace {{ .Release.Namespace }}.
+
+Helm does not update the resource definitions. Apply those in the chart's crds folder after an
+upgrade.

@@ -1,0 +1,84 @@
+@container (max-width:820px) {
+  .repo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .repo .hist {
+    grid-column: 1/-1;
+    height: 28px;
+  }
+  .logw {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .cache {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bld {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bld .st {
+    order: -2;
+  }
+  .bld .num {
+    order: -1;
+  }
+  .bld .t,
+  .bld .ref {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:560px) {
+  nav a {
+    padding: 0 9px;
+  }
+  nav .logo span {
+    display: none;
+  }
+  .track > li {
+    padding-left: 78px;
+  }
+  .lead {
+    width: 74px;
+  }
+  .br {
+    width: 62px;
+  }
+  .gh .n {
+    padding-left: 4px;
+  }
+  .repo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .head {
+    padding-block: 18px 24px;
+  }
+  .acts .btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .head .acts {
+    flex: 1 1 100%;
+  }
+  .built {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #lines u {
+    width: 44px;
+    padding-right: 10px;
+  }
+  .det,
+  .out,
+  .built {
+    padding-inline: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

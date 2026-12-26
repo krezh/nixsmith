@@ -1,0 +1,204 @@
+/* The line of a build, with a branch to each output. */
+.track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.track > li {
+  position: relative;
+  padding: 0 0 0 92px;
+}
+.track > li.none {
+  padding: 20px 0;
+}
+.trunk {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: var(--ink);
+  z-index: 1;
+}
+.track > li:first-child .trunk {
+  top: 26px;
+}
+.track > li.last .trunk,
+.track > li.gh .trunk {
+  bottom: auto;
+  height: 4px;
+}
+.track > li.sec.last .trunk {
+  height: 13px;
+}
+.track > li.sec.last:first-child .trunk {
+  display: none;
+}
+.stop {
+  position: absolute;
+  left: 4px;
+  top: 13px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 7px solid var(--c);
+}
+.lead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 84px;
+  height: 46px;
+}
+.lead .stop {
+  z-index: 2;
+  left: auto;
+  right: 0;
+}
+.sec > .stop {
+  z-index: 2;
+}
+.stop.run {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.br {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  width: 70px;
+  height: 46px;
+  overflow: visible;
+  pointer-events: none;
+}
+.br path {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 8;
+  stroke-linejoin: round;
+}
+.br .go {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-dasharray: 2 14;
+  stroke-linecap: round;
+  animation: go 0.9s linear infinite;
+}
+@keyframes go {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.br.wait path {
+  stroke-dasharray: 5 5;
+  stroke-width: 5;
+}
+.track > .sec {
+  padding-top: 13px;
+  padding-bottom: 20px;
+}
+.sec p {
+  margin: 2px 0 0;
+}
+.sec p.before {
+  margin-bottom: 14px;
+}
+.out {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 13px 10px 11px;
+  cursor: pointer;
+  align-items: center;
+}
+.out:hover {
+  background: var(--face);
+}
+.out .t .soft {
+  font-weight: 400;
+}
+.out .m {
+  grid-column: 1/-1;
+  font-size: 15px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.prog {
+  grid-column: 1/-1;
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.prog i {
+  display: block;
+  height: 100%;
+  background: var(--run);
+  transition: width 0.6s;
+}
+.det {
+  padding: 2px 10px 22px;
+}
+.det dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 12px 24px;
+  margin: 6px 0 16px;
+}
+dt {
+  font-size: 14px;
+  color: var(--soft);
+}
+dd {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.add {
+  color: light-dark(#1c6b34, #7fd598);
+}
+.del {
+  color: var(--bad);
+}
+.track > .gh {
+  padding-top: 22px;
+  padding-bottom: 8px;
+  font-weight: 600;
+}
+.gh:first-child .trunk,
+.gh:first-child path {
+  display: none;
+}
+.gh .n {
+  padding-left: 10px;
+  position: relative;
+  top: -11px;
+}
+.built {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0 18px;
+  padding: 2px 10px 0;
+}
+.built > * {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  min-height: 44px;
+  padding: 8px 0;
+  text-decoration: none;
+}
+.built a:hover span:first-child {
+  text-decoration: underline;
+}
+.built span:first-child {
+  overflow-wrap: anywhere;
+}
