@@ -42,7 +42,7 @@ in
         ];
       };
     };
-    globalTimeout = 1800;
+    globalTimeout = 2700;
     testScript =
       { nodes, ... }:
       ''

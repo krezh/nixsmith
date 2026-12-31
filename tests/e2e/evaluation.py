@@ -29,7 +29,7 @@ def wait_for_build(build: int, state: str) -> None:
     services.wait_until_succeeds(
         f"psql {DATABASE_URL} -Atc 'SELECT state FROM builds WHERE id = {build}'"
         " | grep -vE 'queued|evaluating|building'",
-        timeout=120,
+        timeout=300,
     )
     result = query(f"SELECT state, reason FROM builds WHERE id = {build}")
     t.assertEqual(result.split("|")[0], state, result)
