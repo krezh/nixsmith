@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/krezh/nixsmith/compare/0.1.0...0.2.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **forge:** manage a webhook in each GitHub repo
+
+### Features
+
+* **forge:** manage a webhook in each GitHub repo ([43d1086](https://github.com/krezh/nixsmith/commit/43d1086d55eb14e114d53d0a2aadf8b8aedb0b5d))
+* **k8s:** accept the nixConfig of a flake with acceptFlakeConfig ([43d1086](https://github.com/krezh/nixsmith/commit/43d1086d55eb14e114d53d0a2aadf8b8aedb0b5d))
+
+
+### Bug Fixes
+
+* **store:** keep no query open while waiting to lead ([43d1086](https://github.com/krezh/nixsmith/commit/43d1086d55eb14e114d53d0a2aadf8b8aedb0b5d))
+
+
+### Continuous Integration
+
+* split the test and release workflows into one job per part ([e08d3fb](https://github.com/krezh/nixsmith/commit/e08d3fb7f196486ebb50317fa8ebaca8eead58e2))
+
 ## 0.1.0 (2026-12-31)
 
 
