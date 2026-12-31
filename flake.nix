@@ -40,7 +40,11 @@
         import ./nix/images {
           inherit lib;
           pkgs = nixpkgs.legacyPackages.${system};
-          nixsmith = workspaces.${system}.workspace-postgresql-18;
+          # The checks run the tests.
+          nixsmith = workspaces.${system}.workspace-postgresql-18.overrideAttrs {
+            pname = "nixsmith-programs";
+            doCheck = false;
+          };
           inherit (workspaces.${system}) web;
         }
       );

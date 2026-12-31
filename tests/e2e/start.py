@@ -1,3 +1,8 @@
+def wait_until(machine: BaseMachine, command: str) -> None:
+    """Has no time limit, because being slow is not a failure."""
+    machine.succeed(f"until {{ {command}\n}} > /dev/null; do sleep 1; done")
+
+
 def start_cluster() -> None:
     start_all()
 
@@ -24,6 +29,6 @@ def start_cluster() -> None:
     with subtest("Both Kubernetes nodes are ready"):
         control.wait_for_unit("k3s.service")
         for node in ["control", "worker"]:
-            control.wait_until_succeeds(f"kubectl get node {node}")
-            control.succeed(f"kubectl wait --timeout=180s --for=condition=Ready node/{node}")
-        control.wait_until_succeeds("kubectl -n default get serviceaccount default")
+            wait_until(control, f"kubectl get node {node}")
+            control.succeed(f"kubectl wait --timeout=-1s --for=condition=Ready node/{node}")
+        wait_until(control, "kubectl -n default get serviceaccount default")

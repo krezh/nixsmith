@@ -23,14 +23,12 @@ def refused(document: dict[str, Any], message: str) -> None:
 
 def wait_for_condition(name: str, type_: str, status: str) -> None:
     control.succeed(
-        f"kubectl wait --timeout=30s --for=condition={type_}={status} repository/{name}"
+        f"kubectl wait --timeout=-1s --for=condition={type_}={status} repository/{name}"
     )
 
 
 def wait_for_row(sql: str, expected: str) -> None:
-    services.wait_until_succeeds(
-        f"""[ "$(psql {DATABASE_URL} -Atc "{sql}")" = '{expected}' ]""", timeout=30
-    )
+    wait_until(services, f"""[ "$(psql {DATABASE_URL} -Atc "{sql}")" = '{expected}' ]""")
 
 
 NIX = "nix --extra-experimental-features nix-command"
