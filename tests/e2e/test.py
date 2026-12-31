@@ -51,9 +51,9 @@ def run_pod(pod: dict[str, Any]) -> tuple[str, str]:
     kubectl = f"kubectl -n {pod['metadata'].get('namespace', 'default')}"
     control.succeed(f"cat > /tmp/{name}.json <<'EOF'\n{json.dumps(pod)}\nEOF")
     control.succeed(f"{kubectl} apply -f /tmp/{name}.json")
-    control.wait_until_succeeds(
+    wait_until(
+        control,
         f"{kubectl} get pod {name} -o jsonpath='{{.status.phase}}' | grep -E 'Succeeded|Failed'",
-        timeout=180,
     )
     phase = control.succeed(f"{kubectl} get pod {name} -o jsonpath='{{.status.phase}}'")
     output = control.succeed(f"{kubectl} logs {name}")

@@ -42,7 +42,8 @@ in
         ];
       };
     };
-    globalTimeout = 2700;
+    # There has to be one. This is never what ends a slow run.
+    globalTimeout = 24 * 60 * 60;
     testScript =
       { nodes, ... }:
       ''

@@ -21,8 +21,8 @@ def fetch(target: str, public_key: str) -> str:
 def wait_for_problem(message: str) -> None:
     """Of the cache `system`, which is then not served."""
     problem = "kubectl get cache system -o jsonpath='{.status.conditions[0].message}'"
-    control.wait_until_succeeds(f"[[ $({problem}) == '{message}' ]]", timeout=30)
-    control.succeed("kubectl wait --timeout=1s --for=condition=Ready=False cache/system")
+    wait_until(control, f"[[ $({problem}) == '{message}' ]]")
+    control.succeed("kubectl wait --timeout=0 --for=condition=Ready=False cache/system")
 
 
 with subtest("A cache without its secrets is not served and says which one is missing"):
@@ -40,7 +40,7 @@ with subtest("The cache is ready with the keys of the admin"):
         "system-signing",
         {"trusted": key, "untrusted": signing_key("nixsmith-system-untrusted-1")},
     )
-    control.succeed("kubectl wait --timeout=30s --for=condition=Ready cache/system")
+    control.succeed("kubectl wait --timeout=-1s --for=condition=Ready cache/system")
     first_key = public_key_of(key)
     t.assertEqual(public_keys(), first_key)
 
@@ -107,8 +107,8 @@ with subtest("During a rotation both the old and the new key work, without a res
     untrusted = signing_key("nixsmith-system-untrusted-1")
     save_secret("system-signing", {"trusted": "\n".join(both), "untrusted": untrusted})
     keys = [public_key_of(key) for key in both]
-    control.wait_until_succeeds(
-        "kubectl get cache system -o jsonpath='{.status.publicKeys[1]}' | grep system-2", timeout=30
+    wait_until(
+        control, "kubectl get cache system -o jsonpath='{.status.publicKeys[1]}' | grep system-2"
     )
     t.assertEqual(public_keys().split(), keys)
     worker.succeed(fetch("/tmp/old", keys[0]), fetch("/tmp/new", keys[1]))

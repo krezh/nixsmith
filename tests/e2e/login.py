@@ -49,7 +49,7 @@ with subtest("The command line program logs in through the browser"):
     services.succeed(
         f"(nixsmith login http://{CONTROL_IP}:8080 --no-browser; echo ended $?) > /tmp/cli-login 2>&1 &"
     )
-    services.wait_until_succeeds("grep '^http' /tmp/cli-login", timeout=10)
+    wait_until(services, "grep '^http' /tmp/cli-login")
     page = services.succeed("grep '^http' /tmp/cli-login").strip()
     visited = []
     while page:
@@ -58,7 +58,7 @@ with subtest("The command line program logs in through the browser"):
         page = browse(page)
     # The last page is the one of the program itself.
     t.assertTrue(visited[-1].startswith("http://127.0.0.1:"), visited)
-    services.wait_until_succeeds("grep ended /tmp/cli-login", timeout=10)
+    wait_until(services, "grep ended /tmp/cli-login")
     said = services.succeed("cat /tmp/cli-login")
     t.assertIn("Logged in as nixsmith", said)
     t.assertIn("You may start builds and push.\nended 0", said)

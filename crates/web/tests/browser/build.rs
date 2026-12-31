@@ -30,6 +30,8 @@ async fn everything_about_a_running_build() {
 async fn outputs_open_and_close() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
     browser.sees("grown twice").await;
+    // Loads later, and moves the rows below it.
+    browser.sees("let cards = stage").await;
     let laptop = "//button[contains(., 'laptop')]";
     let path = fantoccini::Locator::XPath(laptop);
     let row = browser.client.find(path).await.unwrap();
