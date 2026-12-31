@@ -22,7 +22,6 @@ pub const COMMIT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 #[derive(Default)]
 pub struct FakeHost {
     pub url: String,
-    pub has_shared_webhook: bool,
     pub is_down: AtomicBool,
     /// Takes requests and never answers them.
     pub hangs: AtomicBool,
@@ -191,10 +190,6 @@ impl GitHost for FakeHost {
         statuses.push((commit.into(), status.clone()));
         self.answer(())
     }
-
-    fn has_shared_webhook(&self) -> bool {
-        self.has_shared_webhook
-    }
 }
 
 /// Defines repos on the host `git`, whose pull requests are not built.
@@ -216,6 +211,7 @@ pub async fn define_repos(
         name: (*name).into(),
         cache: cache.name.clone(),
         public_read: false,
+        accept_flake_config: false,
     });
     let settings: Vec<_> = settings.collect();
     database.sync_settings(&[cache], &settings).await.unwrap();

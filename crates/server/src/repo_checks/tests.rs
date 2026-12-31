@@ -150,19 +150,13 @@ async fn ids_of_another_server_are_not_used(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn repos_of_an_app_share_one_webhook(pool: PgPool) {
-    let host = Arc::new(FakeHost {
-        url: "http://git".into(),
-        has_shared_webhook: true,
-        ..FakeHost::default()
-    });
+async fn every_repo_has_its_own_webhook(pool: PgPool) {
+    let host = FakeHost::new("http://git");
     let mut test = Test::new(&pool, host.clone(), &["one", "two"]).await;
     test.check().await;
-    assert_eq!(
-        host.wanted().address,
-        "https://nixsmith.example/webhooks/git"
-    );
-    assert_eq!(host.created.load(Ordering::Relaxed), 1);
+    assert_eq!(host.created.load(Ordering::Relaxed), 2);
+    let webhooks = "SELECT count(DISTINCT repo_id) FROM webhooks WHERE state = 'ready'";
+    assert_eq!(count(&pool, webhooks).await, 2);
     for repo in ["one", "two"] {
         assert_eq!(
             test.conditions(repo),
@@ -195,22 +189,6 @@ async fn pull_requests_are_found_without_their_event(pool: PgPool) {
     test.check().await;
     assert_eq!(count(&pool, "SELECT count(*) FROM builds").await, 2);
     assert!(test.conditions("flake").iter().all(|(status, _)| *status));
-}
-
-#[sqlx::test(migrations = false)]
-async fn a_shared_webhook_asks_for_what_any_repo_needs(pool: PgPool) {
-    let host = Arc::new(FakeHost {
-        url: "http://git".into(),
-        has_shared_webhook: true,
-        ..FakeHost::default()
-    });
-    let mut test = Test::new(&pool, host.clone(), &["one", "two"]).await;
-    test.check().await;
-    assert!(!host.wanted().pull_requests);
-    let repo = test.targets.repos.get_mut("two").unwrap();
-    repo.pull_requests.enabled = true;
-    test.check().await;
-    assert!(host.wanted().pull_requests);
 }
 
 #[sqlx::test(migrations = false)]

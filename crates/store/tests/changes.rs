@@ -19,6 +19,7 @@ async fn with_one_repo(pool: &PgPool) -> (Database, i64) {
         name: "flake".into(),
         cache: cache.name.clone(),
         public_read: false,
+        accept_flake_config: false,
     };
     let repos = [repo];
     database.sync_settings(&[cache], &repos).await.unwrap();

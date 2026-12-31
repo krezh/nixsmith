@@ -31,7 +31,7 @@ struct Test {
 impl Test {
     async fn new(pool: PgPool) -> Self {
         let server = Server::start(pool).await;
-        let host = FakeHost::new("http://git", false);
+        let host = FakeHost::new("http://git");
         serve_repo(&server, "flake", host.clone()).await;
         Self { server, host }
     }

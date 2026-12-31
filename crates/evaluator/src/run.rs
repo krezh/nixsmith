@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 
 use nixsmith_core::{EvaluationJob, EventBatch, WorkerEvent};
-use nixsmith_eval::{Evaluation, EvaluationError, Graph, Output, evaluate};
+use nixsmith_eval::{Evaluation, EvaluationError, Graph, NamedCaches, Output, evaluate};
 use nixsmith_worker::{
     JobError, LogBuffer, NixSettings, Server, ServerError, UploadError, WORK_FOLDER, read_job,
     stay_alive, upload_derivation_files, upload_derivations, upload_paths, wait_for_isolation,
@@ -53,7 +53,13 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
     nix_settings(job).write(work)?;
     let source = source::fetch(job, work).await?;
     let title = source::title(&source, work).await?;
-    let events = vec![WorkerEvent::CommitRead { title }];
+    let mut events = vec![WorkerEvent::CommitRead { title }];
+    if job.accept_flake_config {
+        let NamedCaches { urls, public_keys } = NamedCaches::read(&source, &job.commit).await?;
+        info!(?urls, "caches in the nixConfig");
+        events.push(WorkerEvent::CachesNamed { urls, public_keys });
+    }
+    let first = events.len() as u64 + 1;
     server.send_events(&EventBatch { first: 1, events }).await?;
     let (workers, memory) = resources::for_evaluation();
     let evaluation = Evaluation {
@@ -82,7 +88,7 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
         Ok(outputs) => outputs,
         Err(EvaluationError::Flake(error)) => {
             let events = vec![WorkerEvent::Finished { error: Some(error) }];
-            server.send_events(&EventBatch { first: 2, events }).await?;
+            server.send_events(&EventBatch { first, events }).await?;
             return Ok(());
         }
         Err(error) => return Err(RunError::Evaluation(error)),
@@ -97,8 +103,8 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
     info!(all = graph.order.len(), uploaded, "derivations");
 
     let events: Vec<WorkerEvent> = outputs.into_iter().map(|o| event(o, &graph)).collect();
-    let next = events.len() as u64 + 2;
-    server.send_all_events(2, events).await?;
+    let next = first + events.len() as u64;
+    server.send_all_events(first, events).await?;
     let needed = server.needed().await?;
     upload_derivation_files(server, &needed.derivations).await?;
     let uploaded = upload_paths(server, &needed.sources).await?;
@@ -123,6 +129,9 @@ fn nix_settings(job: &EvaluationJob) -> NixSettings {
         "allow-import-from-derivation",
         job.import_from_derivation.to_string(),
     )];
+    if job.accept_flake_config {
+        others.push(("accept-flake-config", "true".into()));
+    }
     let tokens = job.access_tokens.clone();
     others.extend(tokens.map(|tokens| ("access-tokens", tokens)));
     NixSettings {

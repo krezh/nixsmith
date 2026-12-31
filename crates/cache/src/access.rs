@@ -1,8 +1,14 @@
 use nixsmith_core::{CacheName, TrustLevel};
 use nixsmith_store::{Database, ScopeId};
+use reqwest::Url;
 use sha2::{Digest, Sha256};
 
-use crate::{SigningKey, Upstream};
+use crate::{PublicKey, SigningKey, Upstream};
+
+/// Nix ignores a slash at the end.
+fn address(url: &str) -> &str {
+    url.trim_end_matches('/')
+}
 
 /// A password or token. Only its hash is kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +41,28 @@ impl ServedCache {
             TrustLevel::Trusted => &self.trusted_keys,
             TrustLevel::Untrusted => &self.untrusted_keys,
         }
+    }
+
+    /// Its own upstream caches, and those that the flakes of its repos name.
+    pub async fn all_upstreams(
+        &self,
+        database: &Database,
+    ) -> Result<Vec<Upstream>, nixsmith_store::Error> {
+        let mut all = self.upstreams.clone();
+        for named in database.flake_caches(&self.name).await? {
+            // Nothing checked these. One without a usable key could give nothing.
+            let is_web = Url::parse(&named.url).is_ok_and(|url| url.scheme().starts_with("http"));
+            let is_new = |known: &Upstream| address(&known.url) != address(&named.url);
+            let keys = named.public_keys.iter().filter_map(|key| key.parse().ok());
+            let public_keys: Vec<PublicKey> = keys.collect();
+            if is_web && !public_keys.is_empty() && all.iter().all(is_new) {
+                all.push(Upstream {
+                    url: named.url,
+                    public_keys,
+                });
+            }
+        }
+        Ok(all)
     }
 
     /// The scopes that work in a scope can read.

@@ -27,6 +27,7 @@ fn app(repo: &str) -> (Resources, Review) {
         name: repo.into(),
         cache: cache.name.clone(),
         public_read: false,
+        accept_flake_config: false,
     }];
     let review = Review {
         caches: vec![cache],

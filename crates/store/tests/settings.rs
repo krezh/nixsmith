@@ -2,8 +2,10 @@ use std::time::Duration;
 
 use nixsmith_core::{CacheName, CacheSettings, RepoSettings};
 use nixsmith_store::Database;
-use sqlx::{ConnectOptions, PgPool, query, query_as};
-use tokio::time::timeout;
+use sqlx::{ConnectOptions, PgPool, query, query_as, query_scalar};
+use tokio::time::{sleep, timeout};
+
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 async fn database(pool: &PgPool) -> Database {
     let url = pool.connect_options().to_url_lossy().to_string();
@@ -25,6 +27,7 @@ fn repo(resource: &str, name: &str) -> RepoSettings {
         name: name.into(),
         cache: CacheName("main".into()),
         public_read: false,
+        accept_flake_config: false,
     }
 }
 
@@ -116,12 +119,33 @@ async fn a_failed_sync_changes_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn waiting_to_lead_keeps_no_statement_open(pool: PgPool) {
+    let leadership = database(&pool).await.lead(LONGEST_WAIT).await.unwrap();
+    let second = database(&pool).await;
+    let next = tokio::spawn(async move { second.lead(Duration::from_millis(50)).await });
+    sleep(Duration::from_secs(2)).await;
+    let old: i64 = query_scalar(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+         AND xact_start < now() - interval '1 second'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(old, 0);
+    assert!(!next.is_finished());
+
+    leadership.release().await;
+    let next = timeout(Duration::from_secs(10), next).await.unwrap();
+    next.unwrap().unwrap().check().await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn one_replica_leads_at_a_time(pool: PgPool) {
     let first = database(&pool).await;
     let second = database(&pool).await;
-    let mut leadership = first.lead().await.unwrap();
+    let mut leadership = first.lead(LONGEST_WAIT).await.unwrap();
     leadership.check().await.unwrap();
-    let mut next = Box::pin(second.lead());
+    let mut next = Box::pin(second.lead(LONGEST_WAIT));
     let wait = Duration::from_millis(300);
     assert!(timeout(wait, &mut next).await.is_err());
     assert!(timeout(wait, leadership.lost()).await.is_err());

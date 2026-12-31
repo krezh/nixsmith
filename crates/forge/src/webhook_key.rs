@@ -19,16 +19,14 @@ impl WebhookKey {
         (key.len() >= 32).then(|| Self(Key::new(HMAC_SHA256, key.as_bytes())))
     }
 
-    /// Without a repo, it is for the webhook that all repos share. The server's address is part
-    /// of it, so one that was replaced cannot sign for the new one.
+    /// The server's address is part of it, so one that was replaced cannot sign for the new one.
     pub fn secret(
         &self,
         git_host: &str,
         host_url: &str,
-        repo: Option<i64>,
+        repo: i64,
         rotation: u32,
     ) -> WebhookSecret {
-        let repo = repo.map_or_else(|| "all".into(), |repo| repo.to_string());
         let purpose = format!("webhook\0{git_host}\0{host_url}\0{repo}\0{rotation}");
         WebhookSecret(hex::encode(sign(&self.0, purpose.as_bytes()).as_ref()))
     }
@@ -59,18 +57,17 @@ mod tests {
     fn every_webhook_and_rotation_has_its_own_secret() {
         let key = WebhookKey::new(&"k".repeat(32)).unwrap();
         let secrets = [
-            key.secret("a", "http://git", None, 0),
-            key.secret("a", "http://git", Some(1), 0),
-            key.secret("a", "http://git", Some(1), 1),
-            key.secret("a", "http://git", Some(2), 0),
-            key.secret("a", "http://new", Some(1), 0),
-            key.secret("b", "http://git", Some(1), 0),
+            key.secret("a", "http://git", 1, 0),
+            key.secret("a", "http://git", 1, 1),
+            key.secret("a", "http://git", 2, 0),
+            key.secret("a", "http://new", 1, 0),
+            key.secret("b", "http://git", 1, 0),
         ];
         for (index, secret) in secrets.iter().enumerate() {
             assert_eq!(secret.expose().len(), 64);
             assert!(!secrets[..index].contains(secret));
         }
-        assert!(secrets[1] == key.secret("a", "http://git", Some(1), 0));
+        assert!(secrets[0] == key.secret("a", "http://git", 1, 0));
     }
 
     #[test]

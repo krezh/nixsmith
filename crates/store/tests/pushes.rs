@@ -29,6 +29,7 @@ impl Repo {
             name: "name".into(),
             cache: cache.name.clone(),
             public_read: false,
+            accept_flake_config: false,
         };
         let repos = [repo];
         database.sync_settings(&[cache], &repos).await.unwrap();
@@ -273,11 +274,9 @@ async fn pushes_to_a_removed_repo_do_nothing(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_rotated_webhook_accepts_the_previous_secret_for_a_day(pool: PgPool) {
     let Repo { database, id } = Repo::new(&pool).await;
-    let state = async || database.webhook("git", Some(id)).await.unwrap().unwrap();
+    let state = async || database.webhook("git", id).await.unwrap().unwrap();
     for rotation in [0, 0, 1, 1] {
-        let ready = database
-            .webhook_ready("git", Some(id), &webhook(rotation))
-            .await;
+        let ready = database.webhook_ready("git", id, &webhook(rotation)).await;
         ready.unwrap();
     }
     assert_eq!(
@@ -289,22 +288,17 @@ async fn a_rotated_webhook_accepts_the_previous_secret_for_a_day(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(state().await.previous_rotation, None);
-    // All repos of GitHub share one, also when it is set up twice.
-    for _ in 0..2 {
-        let ready = database.webhook_ready("git", None, &webhook(0)).await;
-        ready.unwrap();
-    }
     let webhooks: i64 = query_scalar("SELECT count(*) FROM webhooks")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(webhooks, 2);
+    assert_eq!(webhooks, 1);
 }
 
 #[sqlx::test(migrations = false)]
 async fn webhooks_of_removed_repos_are_left_over(pool: PgPool) {
     let Repo { database, id } = Repo::new(&pool).await;
-    let ready = database.webhook_ready("git", Some(id), &webhook(0)).await;
+    let ready = database.webhook_ready("git", id, &webhook(0)).await;
     ready.unwrap();
     assert_eq!(database.leftover_webhooks().await.unwrap(), []);
     database.sync_settings(&[], &[]).await.unwrap();
@@ -314,7 +308,7 @@ async fn webhooks_of_removed_repos_are_left_over(pool: PgPool) {
         ("7", false)
     );
     // Not again right after a failure.
-    let failed = database.webhook_failed("git", Some(id), "unreachable");
+    let failed = database.webhook_failed("git", id, "unreachable");
     failed.await.unwrap();
     assert_eq!(database.leftover_webhooks().await.unwrap(), []);
     query("UPDATE repos SET inactive_since = now() - interval '25 hours'")

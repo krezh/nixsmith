@@ -8,7 +8,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD};
@@ -26,9 +26,10 @@ pub struct Server {
 
 struct Fake {
     public_key: Vec<u8>,
-    config: Mutex<Value>,
-    secret: Mutex<String>,
-    events: Mutex<Vec<&'static str>>,
+    /// With their secrets.
+    hooks: Mutex<Vec<Value>>,
+    /// A permission that the app does not have.
+    denied: Mutex<Option<&'static str>>,
     commits: Mutex<u32>,
     pull_requests: Mutex<Vec<Value>>,
     /// With their commits.
@@ -47,22 +48,27 @@ impl Server {
         let pem = format!("-----BEGIN PRIVATE KEY-----\n{encoded}\n-----END PRIVATE KEY-----\n");
         let github = Arc::new(Fake {
             public_key: key.public_key().as_ref().to_vec(),
-            config: Mutex::new(json!({"url": "http://old", "content_type": "form"})),
-            secret: Mutex::default(),
-            events: Mutex::new(vec!["push", "pull_request"]),
+            hooks: Mutex::new(vec![json!({
+                "id": 1, "name": "web", "active": true, "events": ["issues"],
+                "config": {"url": "http://others", "content_type": "form"},
+            })]),
+            denied: Mutex::default(),
             commits: Mutex::new(1),
             pull_requests: Mutex::default(),
             statuses: Mutex::default(),
             refusal: Mutex::default(),
         });
         let as_app = Router::new()
-            .route("/app", get(app))
-            .route("/app/hook/config", get(config).patch(set_config))
             .route("/repos/{owner}/{repo}/installation", get(installation))
             .route("/app/installations/7/access_tokens", post(token))
             .route_layer(from_fn_with_state(github.clone(), require_app));
         let as_installation = Router::new()
             .route("/repos/{owner}/{repo}", get(repo))
+            .route("/repos/{owner}/{repo}/hooks", get(hooks).post(create_hook))
+            .route(
+                "/repos/{owner}/{repo}/hooks/{id}",
+                patch(change_hook).delete(delete_hook),
+            )
             .route("/repos/{owner}/{repo}/branches", get(branches))
             .route("/repos/{owner}/{repo}/commits/{reference}", get(one_commit))
             .route("/repos/{owner}/{repo}/compare/{commits}", get(compare))
@@ -86,8 +92,15 @@ impl Server {
         }
     }
 
-    pub fn send_only(&self, events: &[&'static str]) {
-        *self.github.events.lock().unwrap() = events.into();
+    /// Takes a permission away from the app.
+    pub fn deny(&self, permission: &'static str) {
+        *self.github.denied.lock().unwrap() = Some(permission);
+    }
+
+    pub fn webhook_events(&self, address: &str) -> Vec<String> {
+        let hooks = self.github.hooks.lock().unwrap();
+        let hook = hooks.iter().find(|hook| hook["config"]["url"] == address);
+        serde_json::from_value(hook.unwrap()["events"].clone()).unwrap()
     }
 
     /// Refuses the next status, with these headers.
@@ -97,17 +110,22 @@ impl Server {
 
     async fn deliver(&self, event: &str, body: Value) {
         let body = body.to_string();
-        let secret = self.github.secret.lock().unwrap().clone();
-        let signature = sign(&Key::new(HMAC_SHA256, secret.as_bytes()), body.as_bytes());
-        let signature = signature.as_ref().iter().map(|byte| format!("{byte:02x}"));
-        let signature: String = signature.collect();
-        let url = self.webhooks().await.remove(0);
-        let request = reqwest::Client::new().post(url).body(body);
-        let request = request
-            .header("X-GitHub-Event", event)
-            .header("X-GitHub-Delivery", "72d3162e-cc78-11e3-81ab-4c9367dc0958")
-            .header("X-Hub-Signature-256", format!("sha256={signature}"));
-        request.send().await.unwrap();
+        let mut hooks = self.github.hooks.lock().unwrap().clone();
+        hooks.retain(|hook| hook["active"] == true && has_event(hook, &event.into()));
+        for hook in hooks {
+            let config = &hook["config"];
+            assert_eq!(config["content_type"], "json");
+            let request = reqwest::Client::new()
+                .post(config["url"].as_str().unwrap())
+                .header("X-GitHub-Event", event)
+                .header("X-GitHub-Delivery", "72d3162e-cc78-11e3-81ab-4c9367dc0958");
+            // Without a secret, GitHub does not sign.
+            let request = match config["secret"].as_str() {
+                Some(secret) => request.header("X-Hub-Signature-256", signature(secret, &body)),
+                None => request,
+            };
+            request.body(body.clone()).send().await.unwrap();
+        }
     }
 
     async fn deliver_pull_request(&self, action: &str, pull_request: &Value) {
@@ -144,15 +162,20 @@ impl TestHost for Server {
     }
 
     async fn webhooks(&self) -> Vec<String> {
-        // There is always exactly one, so it is only counted once it is Nixsmith's.
-        let url = self.github.config.lock().unwrap()["url"].clone();
-        let url = url.as_str().unwrap().to_owned();
-        (url != "http://old").then_some(url).into_iter().collect()
+        let hooks = self.github.hooks.lock().unwrap();
+        hooks.iter().map(ToString::to_string).collect()
     }
 
-    async fn break_webhook(&self, _id: &str) {
-        let broken = json!({"url": "http://wrong", "content_type": "form", "insecure_ssl": "1"});
-        *self.github.config.lock().unwrap() = broken;
+    async fn break_webhook(&self, id: &str) {
+        let mut hooks = self.github.hooks.lock().unwrap();
+        let hook = hooks
+            .iter_mut()
+            .find(|hook| hook["id"].as_u64() == id.parse().ok());
+        let hook = hook.unwrap();
+        hook["active"] = false.into();
+        hook["events"] = json!(["issues"]);
+        hook["config"] =
+            json!({"url": "http://wrong", "content_type": "form", "insecure_ssl": "1"});
     }
 
     async fn push(&self, branch: &str) {
@@ -232,39 +255,118 @@ async fn require_app(
     Ok(next.run(request).await)
 }
 
-async fn app(State(github): State<Arc<Fake>>) -> Json<Value> {
-    Json(json!({"id": 42, "events": *github.events.lock().unwrap()}))
+fn signature(secret: &str, body: &str) -> String {
+    let signature = sign(&Key::new(HMAC_SHA256, secret.as_bytes()), body.as_bytes());
+    let signature = signature.as_ref().iter().map(|byte| format!("{byte:02x}"));
+    format!("sha256={}", signature.collect::<String>())
 }
 
-async fn config(State(github): State<Arc<Fake>>) -> Json<Value> {
-    Json(github.config.lock().unwrap().clone())
+fn has_event(hook: &Value, event: &Value) -> bool {
+    hook["events"].as_array().unwrap().contains(event)
 }
 
-async fn set_config(State(github): State<Arc<Fake>>, Json(new): Json<Value>) -> Json<Value> {
-    let mut config = new;
-    let secret = config.as_object_mut().unwrap().remove("secret");
-    if let Some(secret) = secret {
-        *github.secret.lock().unwrap() = secret.as_str().unwrap().into();
+/// The token has to be one that may change webhooks.
+fn may_change_hooks(headers: &HeaderMap) -> Result<(), StatusCode> {
+    let is_allowed = headers["authorization"] == "Bearer repository_hooks";
+    is_allowed.then_some(()).ok_or(StatusCode::FORBIDDEN)
+}
+
+/// GitHub does not show secrets.
+fn shown(hook: &Value) -> Value {
+    let mut hook = hook.clone();
+    if let Some(secret) = hook["config"].get_mut("secret") {
+        *secret = "********".into();
     }
-    *github.config.lock().unwrap() = config.clone();
-    Json(config)
+    hook
+}
+
+/// GitHub refuses a second webhook for the same address and event.
+fn check_unique(hooks: &[Value], id: u64, wanted: &Value) -> Result<(), StatusCode> {
+    let events = wanted["events"].as_array().unwrap();
+    let is_taken = hooks.iter().any(|hook| {
+        hook["id"] != id
+            && hook["config"]["url"] == wanted["config"]["url"]
+            && events.iter().any(|event| has_event(hook, event))
+    });
+    (!is_taken)
+        .then_some(())
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)
+}
+
+async fn hooks(
+    State(github): State<Arc<Fake>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, StatusCode> {
+    may_change_hooks(&headers)?;
+    let hooks = github.hooks.lock().unwrap();
+    Ok(Json(hooks.iter().map(shown).collect()))
+}
+
+async fn create_hook(
+    State(github): State<Arc<Fake>>,
+    headers: HeaderMap,
+    Json(mut hook): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), StatusCode> {
+    may_change_hooks(&headers)?;
+    let mut hooks = github.hooks.lock().unwrap();
+    let id = hooks.last().unwrap()["id"].as_u64().unwrap() + 1;
+    check_unique(&hooks, id, &hook)?;
+    hook["id"] = id.into();
+    hooks.push(hook.clone());
+    Ok((StatusCode::CREATED, Json(shown(&hook))))
+}
+
+/// The new settings replace all of the old ones, also the secret.
+async fn change_hook(
+    State(github): State<Arc<Fake>>,
+    Path((_, _, id)): Path<(String, String, u64)>,
+    headers: HeaderMap,
+    Json(wanted): Json<Value>,
+) -> Result<Json<Value>, StatusCode> {
+    may_change_hooks(&headers)?;
+    let mut hooks = github.hooks.lock().unwrap();
+    check_unique(&hooks, id, &wanted)?;
+    let hook = hooks.iter_mut().find(|hook| hook["id"] == id);
+    let hook = hook.ok_or(StatusCode::NOT_FOUND)?;
+    for part in ["active", "events", "config"] {
+        hook[part] = wanted[part].clone();
+    }
+    Ok(Json(shown(hook)))
+}
+
+async fn delete_hook(
+    State(github): State<Arc<Fake>>,
+    Path((_, _, id)): Path<(String, String, u64)>,
+    headers: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    may_change_hooks(&headers)?;
+    let mut hooks = github.hooks.lock().unwrap();
+    let index = hooks.iter().position(|hook| hook["id"] == id);
+    hooks.remove(index.ok_or(StatusCode::NOT_FOUND)?);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn installation(Path((_, name)): Path<(String, String)>) -> Result<Json<Value>, StatusCode> {
     known(&name).map(|()| Json(json!({"id": 7})))
 }
 
-async fn token(Json(wanted): Json<Value>) -> (StatusCode, Json<Value>) {
+async fn token(
+    State(github): State<Arc<Fake>>,
+    Json(wanted): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), StatusCode> {
     assert_eq!(wanted["repositories"], json!(["flake"]));
     let permissions = wanted["permissions"].as_object().unwrap();
     let [(permission, access)] = permissions.iter().collect::<Vec<_>>().try_into().unwrap();
     let expected = match permission.as_str() {
-        "statuses" => "write",
+        "repository_hooks" | "statuses" => "write",
         _ => "read",
     };
     assert_eq!(access, expected);
+    if *github.denied.lock().unwrap() == Some(permission) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
     let token = json!({"token": permission, "expires_at": "2026-12-27T00:00:00Z"});
-    (StatusCode::CREATED, Json(token))
+    Ok((StatusCode::CREATED, Json(token)))
 }
 
 async fn set_status(

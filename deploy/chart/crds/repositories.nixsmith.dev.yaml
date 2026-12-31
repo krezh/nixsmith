@@ -36,6 +36,13 @@ spec:
           spec:
             description: A git repo that Nixsmith builds.
             properties:
+              acceptFlakeConfig:
+                default: false
+                description: >-
+                  Whether to accept the `nixConfig` of the flake, like `--accept-flake-config`.
+                  Only read from trusted builds. The caches that it names become upstreams of the
+                  Cache.
+                type: boolean
               branches:
                 description: >-
                   Branches to build. `*` matches any text. Without a list, only the repo's

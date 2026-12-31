@@ -251,5 +251,6 @@ The first server that starts compares the database with the bucket. It goes on w
 | A pod does not start, and the build says that a seccomp profile is missing  | Do step 1 on that node                                                                              |
 | A build of a fork fails because the cluster does not isolate it             | The network plugin does not enforce network policies                                                |
 | Pods do not start because no node has room                                  | Lower `workers.builder.resources` or add nodes                                                      |
+| `WebhookReady` is false on GitHub                                           | The app needs the permission "Webhooks: write", also accepted for its installation                  |
 | `WebhookReady` is false on Forgejo or Gitea                                 | The token has to belong to an admin of the repo                                                     |
 | Pushes to Forgejo or Gitea are only noticed after up to ten minutes         | The git host does not send webhooks to private addresses. [Allow the address](configure.md#forgejo-and-gitea) |

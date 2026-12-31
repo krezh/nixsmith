@@ -149,10 +149,11 @@ with subtest("With forks allowed, strangers still have to be on the team"):
 
 with subtest("A hostile pull request reaches nothing in the cluster"):
     policy = {"forks": True, "authors": "anyone"}
+    # Neither `privileged` nor `acceptFlakeConfig` applies to untrusted code.
+    hostile_repo = {**REPO, "pullRequests": policy, "acceptFlakeConfig": True}
     control.succeed(
-        # Never applies to untrusted code.
         apply(resource("BuilderPolicy", "default", {"privileged": True})),
-        apply(resource("Repository", "test-flake", {**REPO, "pullRequests": policy})),
+        apply(resource("Repository", "test-flake", hostile_repo)),
     )
     wait_until(
         services,

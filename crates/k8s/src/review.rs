@@ -91,6 +91,7 @@ fn repo_settings(repository: &Repository) -> RepoSettings {
         name: spec.name.clone(),
         cache: CacheName(spec.cache_ref.name.clone()),
         public_read: spec.public_read,
+        accept_flake_config: spec.accept_flake_config,
     }
 }
 

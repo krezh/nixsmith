@@ -301,10 +301,6 @@ impl GitHost for Forgejo {
         }
         .boxed()
     }
-
-    fn has_shared_webhook(&self) -> bool {
-        false
-    }
 }
 
 fn needs_admin(error: HostError) -> HostError {

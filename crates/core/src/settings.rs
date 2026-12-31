@@ -16,4 +16,5 @@ pub struct RepoSettings {
     pub name: String,
     pub cache: CacheName,
     pub public_read: bool,
+    pub accept_flake_config: bool,
 }

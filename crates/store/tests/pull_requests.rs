@@ -27,6 +27,7 @@ impl Repo {
             name: "name".into(),
             cache: cache.name.clone(),
             public_read: false,
+            accept_flake_config: false,
         };
         let repos = [repo];
         database.sync_settings(&[cache], &repos).await.unwrap();

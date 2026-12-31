@@ -47,14 +47,16 @@ async fn save_cache(
 
 async fn save_repo(connection: &mut PgConnection, repo: &RepoSettings) -> Result<(), sqlx::Error> {
     query(
-        "INSERT INTO repos (resource_name, git_host, owner, name, cache_id, public_read)
-         VALUES ($1, $2, $3, $4, (SELECT id FROM caches WHERE name = $5), $6)
+        "INSERT INTO repos
+             (resource_name, git_host, owner, name, cache_id, public_read, accept_flake_config)
+         VALUES ($1, $2, $3, $4, (SELECT id FROM caches WHERE name = $5), $6, $7)
          ON CONFLICT (git_host, lower(owner), lower(name)) DO UPDATE SET
              resource_name = excluded.resource_name,
              owner = excluded.owner,
              name = excluded.name,
              cache_id = excluded.cache_id,
              public_read = excluded.public_read,
+             accept_flake_config = excluded.accept_flake_config,
              inactive_since = NULL",
     )
     .bind(&repo.resource_name)
@@ -63,6 +65,7 @@ async fn save_repo(connection: &mut PgConnection, repo: &RepoSettings) -> Result
     .bind(&repo.name)
     .bind(&repo.cache.0)
     .bind(repo.public_read)
+    .bind(repo.accept_flake_config)
     .execute(connection)
     .await?;
     Ok(())

@@ -26,7 +26,7 @@ If you allow them with `pullRequests.forks: true`, their builds are untrusted:
 - Their results are in an area of their own, signed with another key. Your machines never see or accept them.
 - They get no credentials for private inputs, and cannot read a private cache.
 - They reach the internet and the server's endpoints for builds, but nothing else in the cluster. If the cluster does not enforce this, the build fails before any of their code runs.
-- Import from derivation is off, and pods are never privileged.
+- Import from derivation is off, the flake's `nixConfig` is ignored, and pods are never privileged.
 
 What remains:
 

@@ -254,7 +254,7 @@ async fn builds_can_be_found(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_branch_or_a_commit_can_be_built_by_hand(pool: PgPool) {
     let server = Server::start(pool).await;
-    let host = FakeHost::new("http://git", false);
+    let host = FakeHost::new("http://git");
     let repo = serve_repo(&server, "flake", host).await;
     let database = &server.database;
     database.save_default_branch(repo, "main").await.unwrap();

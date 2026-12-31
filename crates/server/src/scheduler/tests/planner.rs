@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use nixsmith_cache::SigningKey;
 use nixsmith_store::Change;
+use serde_json::json;
 use sqlx::{PgPool, query, query_scalar};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::time::timeout;
 
 use super::support::World;
@@ -26,6 +28,46 @@ async fn planned(world: &World) -> Vec<i64> {
         .fetch_all(&world.pool)
         .await
         .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn caches_that_a_flake_names_are_asked_and_given_to_builders(pool: PgPool) {
+    let world = World::new(pool).await;
+    let cache = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", cache.local_addr().unwrap());
+    let key = SigningKey::generate("flake-1").unwrap();
+    let key = key.public().to_string();
+    query(
+        "INSERT INTO flake_caches (repo_id, url, public_keys)
+         SELECT id, $1, ARRAY[$2] FROM repos WHERE resource_name = 'app'",
+    )
+    .bind(&url)
+    .bind(&key)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    let (asked, mut questions) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((mut connection, _)) = cache.accept().await {
+            let mut request = vec![0; 4096];
+            let count = connection.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..count]).into_owned();
+            asked.send(request).unwrap();
+            let answer =
+                b"HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n";
+            connection.write_all(answer).await.unwrap();
+        }
+    });
+
+    world.derivations(&["a:"]).await;
+    world.build("app", "a").await;
+    world.check().await;
+    let question = questions.try_recv().unwrap();
+    assert!(question.contains(".narinfo"), "{question}");
+    let jobs = world.pods.jobs.borrow();
+    assert_eq!(jobs[0]["upstreams"], json!([url]));
+    let keys = jobs[0]["publicKeys"].as_array().unwrap();
+    assert!(keys.contains(&key.into()));
 }
 
 #[sqlx::test(migrations = false)]

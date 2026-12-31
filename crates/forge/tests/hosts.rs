@@ -21,7 +21,7 @@ fn repo() -> RepoRef {
 
 fn secret(rotation: u32) -> WebhookSecret {
     let key = WebhookKey::new(&"k".repeat(32)).unwrap();
-    key.secret("git", "http://git", Some(1), rotation)
+    key.secret("git", "http://git", 1, rotation)
 }
 
 fn wanted(address: &str, rotation: u32, known: Option<&str>) -> WantedWebhook {
@@ -55,18 +55,12 @@ async fn check(test: &impl TestHost) {
     let [first, second] = ["/webhooks/one", "/webhooks/two"].map(|path| inbox.address(path));
 
     // Creating it, and again without knowing about the first.
-    let id = host
-        .ensure_webhook(&repo, &wanted(&first, 0, None))
-        .await
-        .unwrap();
-    assert_eq!(test.webhooks().await.len(), others.len() + 1);
-    let id = {
-        let again = wanted(&first, 0, None);
-        let new = host.ensure_webhook(&repo, &again).await.unwrap();
+    let mut id = String::new();
+    for _ in 0..2 {
+        let new = wanted(&first, 0, None);
+        id = host.ensure_webhook(&repo, &new).await.unwrap();
         assert_eq!(test.webhooks().await.len(), others.len() + 1);
-        assert!(new != id || host.has_shared_webhook());
-        new
-    };
+    }
 
     // A push arrives, signed, and its branch and commit are those of `heads`.
     let before = host.heads(&repo).await.unwrap();
@@ -122,19 +116,17 @@ async fn check(test: &impl TestHost) {
     assert!(is_signed(&[secret(1)], &headers, &body));
     assert!(!is_signed(&[secret(0)], &headers, &body));
 
-    if !host.has_shared_webhook() {
-        // Deleted by hand.
-        host.remove_webhook(&repo, &id).await.unwrap();
-        assert_eq!(test.webhooks().await, others);
-        let known = wanted(&second, 1, Some(&id));
-        let id = host.ensure_webhook(&repo, &known).await.unwrap();
-        assert_eq!(test.webhooks().await.len(), others.len() + 1);
+    // Deleted by hand.
+    host.remove_webhook(&repo, &id).await.unwrap();
+    assert_eq!(test.webhooks().await, others);
+    let known = wanted(&second, 1, Some(&id));
+    let id = host.ensure_webhook(&repo, &known).await.unwrap();
+    assert_eq!(test.webhooks().await.len(), others.len() + 1);
 
-        // Removing it, twice. Those of others are still as they were.
-        host.remove_webhook(&repo, &id).await.unwrap();
-        host.remove_webhook(&repo, &id).await.unwrap();
-        assert_eq!(test.webhooks().await, others);
-    }
+    // Removing it, twice. Those of others are still as they were.
+    host.remove_webhook(&repo, &id).await.unwrap();
+    host.remove_webhook(&repo, &id).await.unwrap();
+    assert_eq!(test.webhooks().await, others);
 
     let missing = RepoRef {
         name: "missing".into(),
@@ -215,7 +207,7 @@ async fn check_pull_requests(test: &impl TestHost) {
         (&"e".repeat(40), false),
     ] {
         // The stand-in for GitHub does not know which commits exist.
-        if commit.starts_with('e') && host.has_shared_webhook() {
+        if commit.starts_with('e') && host.product() == "GitHub" {
             continue;
         }
         let is_on_main = host.is_on_branch(&repo, "main", commit).await.unwrap();
@@ -385,20 +377,27 @@ async fn a_host_can_ask_for_fewer_requests() {
 }
 
 #[tokio::test]
-async fn an_app_without_the_events_is_reported() {
+async fn github_only_sends_the_wanted_events() {
     let server = github::Server::start().await;
-    let mut wanted = wanted("http://nixsmith", 0, None);
-    for (events, pull_requests, works) in [
-        (&[][..], false, false),
-        (&["push"], false, true),
-        (&["push"], true, false),
-        (&["push", "pull_request"], true, true),
-    ] {
-        server.send_only(events);
-        wanted.pull_requests = pull_requests;
-        match server.host().ensure_webhook(&repo(), &wanted).await {
-            Ok(_) => assert!(works, "{events:?}"),
-            Err(error) => assert!(!works && matches!(error, HostError::NotAllowed(_))),
-        }
-    }
+    let mut hook = wanted("http://nixsmith", 0, None);
+    let id = server.host().ensure_webhook(&repo(), &hook).await.unwrap();
+    assert_eq!(server.webhook_events("http://nixsmith"), ["push"]);
+    // Turned on later.
+    hook = wanted("http://nixsmith", 0, Some(&id));
+    hook.pull_requests = true;
+    let changed = server.host().ensure_webhook(&repo(), &hook).await;
+    assert_eq!(changed.unwrap(), id);
+    let events = server.webhook_events("http://nixsmith");
+    assert_eq!(events, ["push", "pull_request"]);
+}
+
+#[tokio::test]
+async fn an_app_that_may_not_manage_webhooks_is_reported() {
+    let server = github::Server::start().await;
+    server.deny("repository_hooks");
+    let wanted = wanted("http://nixsmith", 0, None);
+    let error = server.host().ensure_webhook(&repo(), &wanted).await;
+    let error = error.unwrap_err();
+    assert!(matches!(error, HostError::NotAllowed(_)), "{error}");
+    assert!(error.to_string().contains("\"Webhooks\""), "{error}");
 }

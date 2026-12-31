@@ -283,13 +283,17 @@ with subtest("A flake that cannot be read fails the build with Nix's message"):
     wait_for_status(commit, "failure", "Error: syntax error, unexpected end of file")
 
 with subtest("Import from derivation works for a trusted build, and not for a pull request"):
-    commit = commit_flake(
+    importing_flake = (
         "cat > flake.nix <<'EOF'\n"
-        '{ outputs = _: let run = name: script: derivation { inherit name; system = "x86_64-linux";'
+        # Ignored until the Repository accepts it.
+        "{ nixConfig.allow-import-from-derivation = false;"
+        ' nixConfig.extra-substituters = [ "http://cache.example" ];'
+        ' nixConfig.extra-trusted-public-keys = [ "example-1:key" ];'
+        ' outputs = _: let run = name: script: derivation { inherit name; system = "x86_64-linux";'
         ' builder = "/bin/sh"; args = [ "-ec" script ]; }; in { packages.x86_64-linux.imported ='
-        ' run (import (run "generated" "echo builtins.typeOf 7 > $out")) "echo > $out"; }; }\nEOF',
-        "import",
+        ' run (import (run "generated" "echo builtins.typeOf 7 > $out")) "echo > $out"; }; }\nEOF'
     )
+    commit = commit_flake(importing_flake, "import")
     query(
         "INSERT INTO scopes (cache_id, repo_id, pull_request)"
         " SELECT cache_id, id, 7 FROM repos WHERE name = 'test-flake'"
@@ -306,6 +310,21 @@ with subtest("Import from derivation works for a trusted build, and not for a pu
     t.assertEqual(query(f"{outputs}{untrusted}"), "failed|")
     reason = query(f"SELECT reason FROM outputs WHERE build_id = {untrusted}")
     t.assertIn("allow-import-from-derivation", reason)
+
+with subtest("A Repository can accept the nixConfig of its flake"):
+    accepting = {**REPO, "acceptFlakeConfig": True}
+    control.succeed(apply(resource("Repository", "test-flake", accepting)))
+    wait_for_condition("test-flake", "Accepted", "True")
+    wait_for_row("SELECT accept_flake_config FROM repos WHERE name = 'test-flake'", "t")
+    named_caches = "SELECT url, public_keys FROM flake_caches"
+    t.assertEqual(query(named_caches), "")
+    build = add_build(commit_flake(importing_flake, "nix-config"), "scopes.repo_id IS NULL")
+    wait_for_build(build, "failed")
+    reason = query(f"SELECT reason FROM outputs WHERE build_id = {build}")
+    t.assertIn("allow-import-from-derivation", reason)
+    t.assertEqual(query(named_caches), "http://cache.example|{example-1:key}")
+    control.succeed(apply(resource("Repository", "test-flake", REPO)))
+    wait_for_condition("test-flake", "Accepted", "True")
 
 with subtest("A deleted evaluator pod is replaced"):
     # Without a node the pod cannot finish before it is deleted.

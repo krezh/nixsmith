@@ -14,9 +14,8 @@ Nixsmith creates, repairs and removes its webhooks itself.
 
 [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with:
 
-- the webhook set to active, with the address `https://nixsmith.example.com/webhooks/github`. The last part is the name of the GitHost below. Nixsmith sets the webhook's secret.
-- the repository permissions "Contents: read", "Pull requests: read" and "Commit statuses: write",
-- the events "Push" and "Pull request".
+- the repository permissions "Contents: read", "Pull requests: read", "Commit statuses: write" and "Webhooks: write",
+- "Active" under "Webhook" turned off. Nixsmith adds a webhook to each repo instead, so an app that is also used for something else works too.
 
 Create a private key for the app, and install the app on your repos. The secret has these keys:
 
@@ -134,6 +133,20 @@ spec:
 ```
 
 Read [Pull requests from forks](security.md#pull-requests-from-forks) before you allow more.
+
+### The flake's own Nix settings
+
+```yaml
+spec:
+  acceptFlakeConfig: true
+```
+
+Nixsmith then uses the `nixConfig` of the flake, like Nix does with `--accept-flake-config`. It never reads that of untrusted pull requests.
+
+- Evaluations use all of its settings.
+- The caches in `extra-substituters`, with the keys in `extra-trusted-public-keys`, count as `upstreams` of the Cache until a week after a flake last named them. So they are used for every repo with that Cache, and machines that use it need them too.
+- As in Nix, `extra-trusted-substituters` alone only allows caches, and does not use them.
+- If one of the caches does not answer, builds wait for it.
 
 ### Private flake inputs
 

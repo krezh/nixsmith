@@ -23,17 +23,13 @@ struct Sender {
 }
 
 impl Sender {
-    async fn new(pool: PgPool, has_shared_webhook: bool) -> Self {
+    async fn new(pool: PgPool) -> Self {
         let server = Server::start(pool).await;
-        let host = FakeHost::new("http://git", has_shared_webhook);
+        let host = FakeHost::new("http://git");
         let repo = serve_repo(&server, "flake", host.clone()).await;
         let base = server.url.trim_end_matches("/cache");
-        let address = match has_shared_webhook {
-            true => format!("{base}/webhooks/git"),
-            false => format!("{base}/webhooks/git/{repo}"),
-        };
         Self {
-            address,
+            address: format!("{base}/webhooks/git/{repo}"),
             repo,
             server,
             host,
@@ -68,7 +64,7 @@ impl Sender {
     }
 }
 
-fn secret(repo: Option<i64>, rotation: u32) -> WebhookSecret {
+fn secret(repo: i64, rotation: u32) -> WebhookSecret {
     webhook_key().secret("git", "http://git", repo, rotation)
 }
 
@@ -81,8 +77,8 @@ fn push(repo: &str, branch: &str, before: &str, after: &str) -> Value {
 
 #[sqlx::test(migrations = false)]
 async fn a_signed_push_starts_exactly_one_build(pool: PgPool) {
-    let sender = Sender::new(pool, false).await;
-    let secret = secret(Some(sender.repo), 0);
+    let sender = Sender::new(pool).await;
+    let secret = secret(sender.repo, 0);
     let first = push("flake", "main", ZERO, A);
     let send = async |id: &str, body: &Value| sender.send(id, &secret, "push", body).await;
     assert_eq!(send("1", &first).await, StatusCode::ACCEPTED);
@@ -101,8 +97,8 @@ async fn a_signed_push_starts_exactly_one_build(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn an_event_about_a_pull_request_only_says_what_to_look_at(pool: PgPool) {
-    let sender = Sender::new(pool, false).await;
-    let secret = secret(Some(sender.repo), 0);
+    let sender = Sender::new(pool).await;
+    let secret = secret(sender.repo, 0);
     let event = |state: &str, commit: &str| {
         json!({
             "action": "synchronize", "number": 7,
@@ -147,7 +143,7 @@ async fn an_event_about_a_pull_request_only_says_what_to_look_at(pool: PgPool) {
 /// Recorded by GitHub, from github.com/octokit/webhooks.
 #[sqlx::test(migrations = false)]
 async fn a_recorded_push_of_github_starts_a_build(pool: PgPool) {
-    let sender = Sender::new(pool, true).await;
+    let sender = Sender::new(pool).await;
     sender.server.repos.send_modify(|repos| {
         repos.get_mut("flake").unwrap().repo = RepoRef {
             owner: "Codertocat".into(),
@@ -155,7 +151,7 @@ async fn a_recorded_push_of_github_starts_a_build(pool: PgPool) {
         };
     });
     let body = serde_json::from_str(include_str!("data/github-push.json")).unwrap();
-    let secret = secret(None, 0);
+    let secret = secret(sender.repo, 0);
     let status = sender.send("1", &secret, "push", &body).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let commit = "6113728f27ae82c7b1a177c8d03f9e96e0adf246";
@@ -164,14 +160,13 @@ async fn a_recorded_push_of_github_starts_a_build(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn a_bad_signature_is_refused(pool: PgPool) {
-    let sender = Sender::new(pool, false).await;
+    let sender = Sender::new(pool).await;
     let body = push("flake", "main", ZERO, A);
     for secret in [
-        secret(Some(sender.repo), 1),
-        secret(Some(sender.repo + 1), 0),
-        secret(None, 0),
+        secret(sender.repo, 1),
+        secret(sender.repo + 1, 0),
         // The server that the git host had before.
-        webhook_key().secret("git", "http://old", Some(sender.repo), 0),
+        webhook_key().secret("git", "http://old", sender.repo, 0),
     ] {
         let status = sender.send("1", &secret, "push", &body).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
@@ -187,8 +182,8 @@ async fn a_bad_signature_is_refused(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn both_secrets_work_while_one_replaces_the_other(pool: PgPool) {
-    let sender = Sender::new(pool, false).await;
-    let [old, new] = [0, 1].map(|rotation| secret(Some(sender.repo), rotation));
+    let sender = Sender::new(pool).await;
+    let [old, new] = [0, 1].map(|rotation| secret(sender.repo, rotation));
     for rotation in [0, 1] {
         let ready = ReadyWebhook {
             host_id: "7",
@@ -197,7 +192,7 @@ async fn both_secrets_work_while_one_replaces_the_other(pool: PgPool) {
             secret_fingerprint: "print",
         };
         let database = &sender.server.database;
-        let saved = database.webhook_ready("git", Some(sender.repo), &ready);
+        let saved = database.webhook_ready("git", sender.repo, &ready);
         saved.await.unwrap();
     }
     sender.server.repos.send_modify(|repos| {
@@ -216,18 +211,16 @@ async fn both_secrets_work_while_one_replaces_the_other(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn one_address_serves_all_repos_of_an_app(pool: PgPool) {
-    let mut sender = Sender::new(pool, true).await;
-    let secret = secret(None, 0);
-    let unknown = push("unknown", "main", ZERO, B);
-    let status = sender.send("1", &secret, "push", &unknown).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+async fn the_address_of_an_unknown_repo_does_not_exist(pool: PgPool) {
+    let mut sender = Sender::new(pool).await;
+    let secret = secret(sender.repo, 0);
     let known = push("flake", "main", ZERO, A);
-    let status = sender.send("2", &secret, "push", &known).await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    assert_eq!(sender.builds().await.len(), 1);
-    // The address with a repo is only for hosts with one webhook per repo.
-    sender.address = format!("{}/{}", sender.address, sender.repo);
-    let status = sender.send("3", &secret, "push", &known).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    let address = sender.address.clone();
+    let base = address.rsplit_once('/').unwrap().0;
+    for wrong in [base.to_owned(), format!("{address}7")] {
+        sender.address = wrong;
+        let status = sender.send("1", &secret, "push", &known).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    assert!(sender.builds().await.is_empty());
 }

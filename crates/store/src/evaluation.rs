@@ -3,6 +3,7 @@ use sqlx::{PgConnection, query};
 use uuid::Uuid;
 
 use crate::events::new_events;
+use crate::flake_caches::save_flake_caches;
 use crate::pushes::first_line;
 use crate::{Database, RecordEventsError, ScopeId};
 
@@ -39,6 +40,9 @@ async fn record(
                 .bind(first_line(title))
                 .execute(connection)
                 .await?;
+        }
+        WorkerEvent::CachesNamed { urls, public_keys } => {
+            save_flake_caches(connection, build, urls, public_keys).await?;
         }
         WorkerEvent::OutputFound {
             attribute,

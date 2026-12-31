@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use kube::{Client, ResourceExt};
 use nixsmith_api::ServedCaches;
+use nixsmith_cache::ServedCache;
 use nixsmith_core::TrustLevel;
 use nixsmith_k8s::{FoundPod, PodLimits, PodPhase, PodSettings, Resources};
 use nixsmith_scheduler::{
@@ -307,6 +308,10 @@ impl<P: Pods> Scheduler<P> {
         let (Some(repo), Some(cache)) = (RepoPolicy::find(resources, repo), caches.get(cache))
         else {
             return Ok(());
+        };
+        let cache = &ServedCache {
+            upstreams: cache.all_upstreams(&self.database).await?,
+            ..ServedCache::clone(cache)
         };
         let server = &self.settings.worker_url;
         match work {

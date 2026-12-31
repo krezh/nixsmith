@@ -16,7 +16,6 @@ use super::Server;
 #[derive(Default)]
 pub struct FakeHost {
     pub url: String,
-    pub has_shared_webhook: bool,
     /// The open ones.
     pub pull_requests: Mutex<Vec<PullRequest>>,
     /// One of the open ones that the list leaves out.
@@ -26,10 +25,9 @@ pub struct FakeHost {
 }
 
 impl FakeHost {
-    pub fn new(url: &str, has_shared_webhook: bool) -> Arc<Self> {
+    pub fn new(url: &str) -> Arc<Self> {
         Arc::new(Self {
             url: url.into(),
-            has_shared_webhook,
             ..Self::default()
         })
     }
@@ -151,10 +149,6 @@ impl GitHost for FakeHost {
     ) -> BoxFuture<'a, Result<(), HostError>> {
         unreachable!("the API sends no statuses")
     }
-
-    fn has_shared_webhook(&self) -> bool {
-        self.has_shared_webhook
-    }
 }
 
 pub fn webhook_key() -> WebhookKey {
@@ -184,6 +178,7 @@ pub async fn serve_repo_as(
         name: name.into(),
         cache: CacheName("private".into()),
         public_read: false,
+        accept_flake_config: true,
     }];
     let database = &server.database;
     database.sync_settings(&caches, &repos).await.unwrap();

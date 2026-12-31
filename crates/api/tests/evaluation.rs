@@ -7,7 +7,7 @@ use async_compression::tokio::write::ZstdDecoder;
 use axum::body::Bytes;
 use futures::stream;
 use nixsmith_core::{
-    ContentAddressError, DerivationStream, Needed, StepDerivation, StorePath, check_text,
+    CacheName, ContentAddressError, DerivationStream, Needed, StepDerivation, StorePath, check_text,
 };
 use nixsmith_store::Work;
 use object_store::ObjectStoreExt;
@@ -537,6 +537,54 @@ async fn a_new_attempt_starts_over(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn caches_of_a_flake_are_used_if_its_repo_accepts_them(pool: PgPool) {
+    let server = Server::start(pool).await;
+    serve_repo(&server, "private", FakeHost::new("http://git")).await;
+    let upstreams = async || {
+        let cache = server.caches.borrow()[&CacheName("private".into())].clone();
+        let all = cache.all_upstreams(&server.database).await.unwrap();
+        let urls = all.into_iter().map(|upstream| upstream.url);
+        urls.collect::<Vec<_>>()
+    };
+    let public = format!("{}/public", server.url);
+    let key = server.key.public().to_string();
+    let named = |urls: &[&str]| json!([{"type": "caches_named", "urls": urls, "public_keys": [key, "broken"]}]);
+
+    let trusted = Pod::evaluator(&server, "private", None).await;
+    let urls = [
+        "https://flake.example",
+        "s3://bucket",
+        "https://nixsmith.example/cache/private",
+        // Already an upstream of the cache.
+        &format!("{public}/"),
+    ];
+    assert_eq!(events(&trusted, 1, named(&urls)).await, OK);
+    let expected = [public.as_str(), "https://flake.example"];
+    assert_eq!(upstreams().await, expected);
+
+    let untrusted = Pod::evaluator(&server, "private", Some(7)).await;
+    let other = named(&["https://other.example"]);
+    assert_eq!(events(&untrusted, 1, other).await, OK);
+    assert_eq!(upstreams().await, expected);
+
+    for (off, on) in [
+        (
+            "UPDATE flake_caches SET named_at = now() - interval '8 days'",
+            "UPDATE flake_caches SET named_at = now()",
+        ),
+        (
+            "UPDATE repos SET accept_flake_config = false",
+            "UPDATE repos SET accept_flake_config = true",
+        ),
+    ] {
+        query(off).execute(&server.pool).await.unwrap();
+        assert_eq!(upstreams().await, [public.as_str()]);
+        query(on).execute(&server.pool).await.unwrap();
+        assert_eq!(upstreams().await, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn builders_cannot_act_as_evaluators(pool: PgPool) {
     let server = Server::start(pool).await;
     let pod = Pod::builder(&server, "private", None, LIBRARY_OUT).await;
@@ -556,7 +604,7 @@ async fn an_evaluator_cannot_read_the_next_repo_of_its_resource(pool: PgPool) {
     let server = Server::start(pool).await;
     let pod = Pod::evaluator(&server, "private", None).await;
     // Nothing answers there.
-    let git_host = FakeHost::new("http://127.0.0.1:1", false);
+    let git_host = FakeHost::new("http://127.0.0.1:1");
     let refs = async || {
         let url = pod.url("git/repo.git/info/refs?service=git-upload-pack");
         let request = server.http.get(url).basic_auth("pod", Some(&pod.token));
@@ -581,7 +629,7 @@ async fn the_server_adds_the_git_credentials(pool: PgPool) {
     let unknown = get("git-upload-pack").send().await.unwrap().status();
     assert_eq!(unknown, StatusCode::NOT_FOUND);
 
-    let git_host = FakeHost::new(&format!("http://{address}"), false);
+    let git_host = FakeHost::new(&format!("http://{address}"));
     serve_repo(&server, "private", git_host).await;
     let push = get("git-receive-pack").send().await.unwrap().status();
     assert_eq!(push, StatusCode::NOT_FOUND);

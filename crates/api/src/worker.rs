@@ -86,7 +86,7 @@ async fn missing_paths(
     Json(paths): Json<Vec<StorePath>>,
 ) -> Result<Json<Vec<StorePath>>, ApiError> {
     let scopes = pod.readable.scope_ids();
-    let upstreams = &pod.readable.cache.upstreams;
+    let upstreams = &pod.readable.cache.all_upstreams(&state.database).await?;
     let absent = state.finder.absent(&scopes, upstreams, paths).await?;
     Ok(Json(absent.into_iter().collect()))
 }

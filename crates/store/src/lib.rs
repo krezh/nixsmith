@@ -13,6 +13,7 @@ mod derivations;
 mod evaluation;
 mod evaluations;
 mod events;
+mod flake_caches;
 mod leadership;
 mod logs;
 mod metrics;

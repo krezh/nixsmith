@@ -1,5 +1,7 @@
+use std::time::Duration;
+
 use sqlx::postgres::{PgListener, PgPool, PgPoolOptions};
-use sqlx::query;
+use sqlx::{AssertSqlSafe, query, query_scalar};
 
 use crate::Database;
 
@@ -35,8 +37,11 @@ impl Leadership {
 }
 
 impl Database {
-    /// Waits as long as another replica leads.
-    pub async fn lead(&self) -> Result<Leadership, sqlx::Error> {
+    /// Waits as long as another replica leads, and gets the lock as soon as it is free.
+    ///
+    /// No statement takes longer than `longest_wait`. PostgreSQL cannot clean up any row that was
+    /// replaced since the oldest one started.
+    pub async fn lead(&self, longest_wait: Duration) -> Result<Leadership, sqlx::Error> {
         let options = PgPoolOptions::new()
             .max_connections(1)
             .max_lifetime(None)
@@ -45,10 +50,27 @@ impl Database {
         let pool = options.connect_with(settings).await?;
         let mut connection = PgListener::connect_with(&pool).await?;
         connection.eager_reconnect(false);
-        query("SELECT pg_advisory_lock($1)")
-            .bind(LOCK)
+        query("SELECT set_config('lock_timeout', $1, false)")
+            .bind(format!("{}ms", longest_wait.as_millis()))
             .execute(&mut connection)
             .await?;
-        Ok(Leadership { pool, connection })
+        // In a block that catches the timeout, since PostgreSQL would log it as an error.
+        let wait = format!(
+            "DO $$ BEGIN PERFORM pg_advisory_lock({LOCK});
+             EXCEPTION WHEN lock_not_available THEN NULL; END $$"
+        );
+        loop {
+            query(AssertSqlSafe(wait.clone()))
+                .execute(&mut connection)
+                .await?;
+            // Also succeeds if this connection already has the lock.
+            let is_held: bool = query_scalar("SELECT pg_try_advisory_lock($1)")
+                .bind(LOCK)
+                .fetch_one(&mut connection)
+                .await?;
+            if is_held {
+                return Ok(Leadership { pool, connection });
+            }
+        }
     }
 }

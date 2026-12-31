@@ -20,53 +20,29 @@ const MAX_BODY: usize = 25 * 1024 * 1024;
 /// By then, a push that is still on its way has arrived, and git hosts show the newest commit.
 const UNCLEAR_WAIT: Duration = Duration::from_secs(70);
 
-/// Where git hosts send their events. The address tells which secret signed them.
+/// Where git hosts send their events. Every repo has its own address and secret.
 pub fn routes() -> Router<ApiState> {
-    Router::new()
-        .route("/{git_host}", post(for_all_repos))
-        .route("/{git_host}/{repo}", post(for_one_repo))
+    Router::new().route("/{git_host}/{repo}", post(receive))
 }
 
-async fn for_all_repos(
-    State(state): State<ApiState>,
-    Path(git_host): Path<String>,
-    headers: HeaderMap,
-    body: Body,
-) -> Result<StatusCode, ApiError> {
-    receive(&state, &git_host, None, &headers, body).await
-}
-
-async fn for_one_repo(
+async fn receive(
     State(state): State<ApiState>,
     Path((git_host, repo)): Path<(String, i64)>,
     headers: HeaderMap,
     body: Body,
 ) -> Result<StatusCode, ApiError> {
-    receive(&state, &git_host, Some(repo), &headers, body).await
-}
-
-async fn receive(
-    state: &ApiState,
-    git_host: &str,
-    repo: Option<i64>,
-    headers: &HeaderMap,
-    body: Body,
-) -> Result<StatusCode, ApiError> {
-    let repos: Vec<ServedRepo> = {
-        let served = state.repos.borrow();
-        let repos = served.values().filter(|served| {
-            served.git_host == git_host
-                && served.host.has_shared_webhook() == repo.is_none()
-                && repo.is_none_or(|repo| repo == served.id)
-        });
-        repos.cloned().collect()
+    let (state, git_host, headers) = (&state, git_host.as_str(), &headers);
+    let served = {
+        let repos = state.repos.borrow();
+        let mut repos = repos.values();
+        let served = repos.find(|served| served.git_host == git_host && served.id == repo);
+        served.cloned().ok_or(ApiError::NotFound)?
     };
-    let first = repos.first().ok_or(ApiError::NotFound)?;
     if !has_signature(headers) {
         return Err(ApiError::BadSignature);
     }
     // While it is rotated, the host may use the old secret or already the new one.
-    let mut rotations = vec![first.webhook_rotation];
+    let mut rotations = vec![served.webhook_rotation];
     if let Some(webhook) = state.database.webhook(git_host, repo).await? {
         rotations.push(webhook.rotation);
         rotations.extend(webhook.previous_rotation);
@@ -74,7 +50,7 @@ async fn receive(
     let secrets: Vec<_> = rotations
         .into_iter()
         .map(|rotation| {
-            let host_url = first.host.url();
+            let host_url = served.host.url();
             state.webhook_key.secret(git_host, host_url, repo, rotation)
         })
         .collect();
@@ -91,16 +67,13 @@ async fn receive(
         Delivery::PullRequest(event) => (&event.repo, &event.default_branch),
         Delivery::Other => return Ok(StatusCode::NO_CONTENT),
     };
-    let Some(served) = repos.iter().find(|served| served.repo.is_same(about)) else {
-        // An app can be installed on repos that Nixsmith does not build.
-        return match repo {
-            None => Ok(StatusCode::NO_CONTENT),
-            Some(_) => Err(ApiError::BadRequest(format!(
-                "this webhook is for {}, not for {about}",
-                first.repo
-            ))),
-        };
-    };
+    if !served.repo.is_same(about) {
+        return Err(ApiError::BadRequest(format!(
+            "this webhook is for {}, not for {about}",
+            served.repo
+        )));
+    }
+    let served = &served;
     let database = &state.database;
     database
         .save_default_branch(served.id, default_branch)

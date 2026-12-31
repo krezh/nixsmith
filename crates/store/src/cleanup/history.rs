@@ -65,8 +65,12 @@ impl Database {
         }
     }
 
-    /// Deletes answers of upstream caches that are too old to be used.
+    /// Deletes answers of upstream caches that are too old to be used, and the caches that no
+    /// flake has named for a while.
     pub async fn delete_old_answers(&self) -> Result<(), sqlx::Error> {
+        query("DELETE FROM flake_caches WHERE named_at < now() - interval '7 days'")
+            .execute(self.pool())
+            .await?;
         query("DELETE FROM upstream_paths WHERE checked_at < now() - interval '1 day'")
             .execute(self.pool())
             .await?;

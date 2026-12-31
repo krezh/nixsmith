@@ -31,7 +31,7 @@ pub async fn upload_path(
     let destination = Destination {
         scope,
         readable: &readable.scope_ids(),
-        upstreams: &readable.cache.upstreams,
+        upstreams: &readable.cache.all_upstreams(&state.database).await?,
     };
     state
         .publisher

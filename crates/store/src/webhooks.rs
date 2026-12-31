@@ -2,7 +2,7 @@ use sqlx::{FromRow, query, query_as};
 
 use crate::Database;
 
-/// What was last set up on a git host. Without a repo, it is the webhook that all repos share.
+/// What was last set up on a git host for a repo.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WebhookState {
     /// Its id on the host.
@@ -49,13 +49,13 @@ impl Database {
     pub async fn webhook(
         &self,
         git_host: &str,
-        repo: Option<i64>,
+        repo: i64,
     ) -> Result<Option<WebhookState>, sqlx::Error> {
         let row: Option<Row> = query_as(
             "SELECT host_id, host_url, rotation,
                  CASE WHEN rotated_at > now() - interval '1 day' THEN previous_rotation END,
                  secret_fingerprint
-             FROM webhooks WHERE git_host = $1 AND repo_id IS NOT DISTINCT FROM $2",
+             FROM webhooks WHERE git_host = $1 AND repo_id = $2",
         )
         .bind(git_host)
         .bind(repo)
@@ -79,7 +79,7 @@ impl Database {
     pub async fn webhook_ready(
         &self,
         git_host: &str,
-        repo: Option<i64>,
+        repo: i64,
         ready: &ReadyWebhook<'_>,
     ) -> Result<(), sqlx::Error> {
         query(
@@ -111,7 +111,7 @@ impl Database {
     pub async fn webhook_failed(
         &self,
         git_host: &str,
-        repo: Option<i64>,
+        repo: i64,
         reason: &str,
     ) -> Result<(), sqlx::Error> {
         query(

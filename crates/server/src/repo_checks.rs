@@ -153,21 +153,9 @@ impl RepoChecker {
         let repos: Vec<_> = repos
             .filter(|(_, repo)| due.contains(&repo.id) || checked.get(&repo.id) != Some(repo))
             .collect();
-        let mut shared = HashMap::new();
-        for (_, repo) in &repos {
-            if repo.host.has_shared_webhook() && !shared.contains_key(&repo.git_host) {
-                let mut others = targets.repos.values();
-                let pull_requests = others
-                    .any(|other| other.git_host == repo.git_host && other.pull_requests.enabled);
-                let webhook = self.webhook(repo, pull_requests).await;
-                shared.insert(repo.git_host.clone(), webhook);
-            }
-        }
-        let shared = &shared;
         stream::iter(&repos)
             .for_each_concurrent(AT_ONCE, |(name, repo)| async move {
-                let webhook = shared.get(&repo.git_host).cloned();
-                if let Err(error) = self.check_repo(name, repo, webhook).await {
+                if let Err(error) = self.check_repo(name, repo).await {
                     warn!(%error, repo = %repo.repo, "could not check a repo, retrying");
                 }
             })
@@ -181,18 +169,10 @@ impl RepoChecker {
         Ok(next.map(|next| if next.is_zero() { RETRY } else { next }))
     }
 
-    async fn check_repo(
-        &self,
-        name: &str,
-        repo: &ServedRepo,
-        webhook: Option<NewCondition>,
-    ) -> Result<(), nixsmith_store::Error> {
+    async fn check_repo(&self, name: &str, repo: &ServedRepo) -> Result<(), nixsmith_store::Error> {
         self.database.start_repo_check(repo.id, INTERVAL).await?;
         // The webhook first, so that no push falls between the two.
-        let webhook = match webhook {
-            Some(webhook) => webhook,
-            None => self.webhook(repo, repo.pull_requests.enabled).await,
-        };
+        let webhook = self.webhook(repo).await;
         let branches = self.branches(repo).await;
         // After the branches, which still work if the app may not read pull requests.
         let pull_requests = sync_pull_requests(&self.database, repo).await;
@@ -213,12 +193,13 @@ impl RepoChecker {
         Ok(())
     }
 
-    async fn webhook(&self, repo: &ServedRepo, pull_requests: bool) -> NewCondition {
-        let error = self.ensure_webhook(repo, pull_requests).await.err();
+    async fn webhook(&self, repo: &ServedRepo) -> NewCondition {
+        let error = self.ensure_webhook(repo).await.err();
         if let Some(error) = &error {
-            let id = webhook_owner(repo);
             let reason = error.to_string();
-            let saved = self.database.webhook_failed(&repo.git_host, id, &reason);
+            let saved = self
+                .database
+                .webhook_failed(&repo.git_host, repo.id, &reason);
             if let Err(error) = saved.await {
                 warn!(%error, "could not save the state of a webhook");
             }
@@ -232,12 +213,8 @@ impl RepoChecker {
         )
     }
 
-    async fn ensure_webhook(
-        &self,
-        repo: &ServedRepo,
-        pull_requests: bool,
-    ) -> Result<(), CheckError> {
-        let (git_host, id) = (&repo.git_host, webhook_owner(repo));
+    async fn ensure_webhook(&self, repo: &ServedRepo) -> Result<(), CheckError> {
+        let (git_host, id) = (&repo.git_host, repo.id);
         let state = self.database.webhook(git_host, id).await?;
         // Ids of another server may be those of webhooks that are not Nixsmith's.
         let state = state.filter(|state| state.host_url.as_deref() == Some(repo.host.url()));
@@ -247,13 +224,12 @@ impl RepoChecker {
             .key
             .secret(git_host, host_url, id, repo.webhook_rotation);
         let fingerprint = secret.fingerprint();
-        let address = format!("{}/webhooks/{git_host}", self.public_url);
         let wanted = WantedWebhook {
-            address: id.map_or(address.clone(), |id| format!("{address}/{id}")),
+            address: format!("{}/webhooks/{git_host}/{id}", self.public_url),
             has_secret: state.secret_fingerprint.as_ref() == Some(&fingerprint),
             secret,
             known_id: state.host_id,
-            pull_requests,
+            pull_requests: repo.pull_requests.enabled,
         };
         let host_id = repo.host.ensure_webhook(&repo.repo, &wanted).await?;
         let ready = ReadyWebhook {
@@ -306,7 +282,7 @@ impl RepoChecker {
                     warn!(%error, %repo, git_host, "could not remove a webhook, retrying");
                     let reason = error.to_string();
                     self.database
-                        .webhook_failed(git_host, Some(webhook.repo_id), &reason)
+                        .webhook_failed(git_host, webhook.repo_id, &reason)
                         .await?;
                     continue;
                 }
@@ -315,11 +291,6 @@ impl RepoChecker {
         }
         Ok(())
     }
-}
-
-/// Nothing if all repos of the git host share the webhook.
-fn webhook_owner(repo: &ServedRepo) -> Option<i64> {
-    (!repo.host.has_shared_webhook()).then_some(repo.id)
 }
 
 pub fn condition(

@@ -11,6 +11,7 @@ use serde_json::json;
 use tokio::sync::Mutex;
 
 use super::app::App;
+use super::webhook::{Hook, body};
 use crate::client::{client, or_nothing, read, send, status_body};
 use crate::commit::{SingleCommit, encode_reference, or_not_found};
 use crate::pull_request::{Access, HostPullRequest};
@@ -22,14 +23,12 @@ const API_VERSION: &str = "2026-03-10";
 const PAGE: usize = 100;
 /// Tokens for a repo are valid for an hour.
 const TOKEN_AGE: Duration = Duration::from_secs(50 * 60);
-/// An app has only one webhook, so it has no id.
-const HOOK_ID: &str = "app";
 
 /// GitHub, or a GitHub Enterprise Server, through a GitHub App.
 ///
-/// The app needs read access to `contents` and write access to `statuses`, and has to receive
-/// `push` events. If pull requests are built, it also needs read access to `pull_requests` and
-/// their events.
+/// The app needs read access to `contents` and write access to `statuses` and `repository_hooks`.
+/// If pull requests are built, it also needs read access to `pull_requests`. Its own webhook is
+/// not used.
 pub struct GitHub {
     http: Client,
     url: String,
@@ -44,6 +43,7 @@ pub struct GitHub {
 enum Permission {
     Contents,
     PullRequests,
+    RepositoryHooks,
     Statuses,
 }
 
@@ -51,7 +51,7 @@ impl Permission {
     fn access(self) -> &'static str {
         match self {
             Self::Contents | Self::PullRequests => "read",
-            Self::Statuses => "write",
+            Self::RepositoryHooks | Self::Statuses => "write",
         }
     }
 
@@ -60,6 +60,7 @@ impl Permission {
         match self {
             Self::Contents => "Contents",
             Self::PullRequests => "Pull requests",
+            Self::RepositoryHooks => "Webhooks",
             Self::Statuses => "Commit statuses",
         }
     }
@@ -172,6 +173,28 @@ impl GitHub {
         }
         Ok(all)
     }
+
+    /// A request about the repo's webhooks.
+    async fn webhooks(
+        &self,
+        method: Method,
+        repo: &RepoRef,
+        path: &str,
+    ) -> Result<RequestBuilder, HostError> {
+        let token = self.token(repo, Permission::RepositoryHooks).await?;
+        let token = token.ok_or(HostError::BadCredentials)?;
+        let request = self.request(method, &format!("/repos/{repo}/hooks{path}"));
+        Ok(request.bearer_auth(token))
+    }
+
+    async fn delete_webhook(&self, repo: &RepoRef, id: &str) -> Result<(), HostError> {
+        let path = format!("/{}", encode_reference(id)?);
+        let request = self.webhooks(Method::DELETE, repo, &path).await?;
+        match send(request, "the webhook").await {
+            Ok(_) | Err(HostError::NotFound(_)) => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
 }
 
 impl GitHost for GitHub {
@@ -181,45 +204,43 @@ impl GitHost for GitHub {
 
     fn ensure_webhook<'a>(
         &'a self,
-        _repo: &'a RepoRef,
+        repo: &'a RepoRef,
         wanted: &'a WantedWebhook,
     ) -> BoxFuture<'a, Result<String, HostError>> {
         async move {
-            let details: AppDetails = read(self.as_app(Method::GET, "/app")?, "the app").await?;
-            // Only the app's owner can change this, on its settings page.
-            let events = [("push", true), ("pull_request", wanted.pull_requests)];
-            for (event, is_wanted) in events {
-                if is_wanted && !details.events.iter().any(|known| known == event) {
-                    return Err(HostError::NotAllowed(format!(
-                        "the GitHub App does not receive {event} events. Turn them on under \
-                         \"Permissions & events\" in its settings"
-                    )));
+            let create = self.webhooks(Method::POST, repo, "").await?;
+            let hooks: Vec<Hook> = self
+                .list(repo, Permission::RepositoryHooks, "/hooks?")
+                .await?;
+            let known = hooks.iter().find(|hook| hook.is_known(wanted));
+            let kept = known.or_else(|| hooks.iter().find(|hook| hook.has_address(wanted)));
+            let Some(kept) = kept else {
+                let hook: Hook = read(create.json(&body(wanted)), repo.to_string()).await?;
+                return Ok(hook.id.to_string());
+            };
+            // Before the change, since GitHub refuses two with the same address.
+            for hook in &hooks {
+                if hook.id != kept.id && hook.has_address(wanted) {
+                    self.delete_webhook(repo, &hook.id.to_string()).await?;
                 }
             }
-            let request = self.as_app(Method::GET, "/app/hook/config")?;
-            let config: HookConfig = read(request, "the app's webhook").await?;
-            if !wanted.has_secret || !config.is_as(wanted) {
-                let body = json!({
-                    "url": wanted.address,
-                    "content_type": "json",
-                    "insecure_ssl": "0",
-                    "secret": wanted.secret.expose(),
-                });
-                let request = self.as_app(Method::PATCH, "/app/hook/config")?;
-                send(request.json(&body), "the app's webhook").await?;
+            let is_ready = wanted.has_secret && kept.is_known(wanted) && kept.is_as(wanted);
+            if !is_ready {
+                let path = format!("/{}", kept.id);
+                let request = self.webhooks(Method::PATCH, repo, &path).await?;
+                send(request.json(&body(wanted)), "the webhook").await?;
             }
-            Ok(HOOK_ID.into())
+            Ok(kept.id.to_string())
         }
         .boxed()
     }
 
-    /// The webhook belongs to the app and serves other repos too.
     fn remove_webhook<'a>(
         &'a self,
-        _repo: &'a RepoRef,
-        _id: &'a str,
+        repo: &'a RepoRef,
+        id: &'a str,
     ) -> BoxFuture<'a, Result<(), HostError>> {
-        async { Ok(()) }.boxed()
+        self.delete_webhook(repo, id).boxed()
     }
 
     fn heads<'a>(&'a self, repo: &'a RepoRef) -> BoxFuture<'a, Result<Heads, HostError>> {
@@ -342,34 +363,6 @@ impl GitHost for GitHub {
             sent.map(drop)
         }
         .boxed()
-    }
-
-    fn has_shared_webhook(&self) -> bool {
-        true
-    }
-}
-
-#[derive(Deserialize)]
-struct AppDetails {
-    events: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct HookConfig {
-    url: Option<String>,
-    content_type: Option<String>,
-    insecure_ssl: Option<serde_json::Value>,
-}
-
-impl HookConfig {
-    fn is_as(&self, wanted: &WantedWebhook) -> bool {
-        let checks_certificates = match &self.insecure_ssl {
-            None => true,
-            Some(value) => value == "0" || value == 0,
-        };
-        self.url.as_ref() == Some(&wanted.address)
-            && self.content_type.as_deref() == Some("json")
-            && checks_certificates
     }
 }
 

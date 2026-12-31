@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn only_a_signature_with_a_known_secret_counts() {
         let key = WebhookKey::new(&"k".repeat(32)).unwrap();
-        let [old, new, other] = [0, 1, 2].map(|n| key.secret("git", "http://git", Some(1), n));
+        let [old, new, other] = [0, 1, 2].map(|n| key.secret("git", "http://git", 1, n));
         let hmac = Key::new(HMAC_SHA256, old.expose().as_bytes());
         let signature = format!("sha256={}", hex::encode(sign(&hmac, b"body").as_ref()));
         let signed = headers("push", &signature);

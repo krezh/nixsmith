@@ -13,8 +13,8 @@ pub trait GitHost: Send + Sync {
     /// What users call it, such as `GitHub`.
     fn product(&self) -> &'static str;
 
-    /// Makes sure there is exactly one webhook of Nixsmith's for the repo, or for all repos if
-    /// the host works that way, and that it is as wanted. Returns its id.
+    /// Makes sure the repo has exactly one webhook of Nixsmith's, and that it is as wanted.
+    /// Returns its id.
     fn ensure_webhook<'a>(
         &'a self,
         repo: &'a RepoRef,
@@ -75,9 +75,6 @@ pub trait GitHost: Send + Sync {
         commit: &'a str,
         status: &'a CommitStatus,
     ) -> BoxFuture<'a, Result<(), HostError>>;
-
-    /// Whether one webhook serves all repos.
-    fn has_shared_webhook(&self) -> bool;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

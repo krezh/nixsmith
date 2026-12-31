@@ -26,6 +26,7 @@ pub fn evaluation_job(
         features: repo.policy.features.clone(),
         needs_isolation: !is_trusted,
         import_from_derivation: is_trusted,
+        accept_flake_config: is_trusted && repo.repository.accept_flake_config,
         log_limit: LOG_LIMIT,
         upstreams: cache.upstreams.iter().map(|u| u.url.clone()).collect(),
         public_keys: public_keys(cache, evaluation.trust),

@@ -25,7 +25,7 @@ Pods run in their own namespace, separate from the server's. There the server ma
 - Nothing asks every few seconds whether something changed. The server watches its resources, its secrets and the worker pods in Kubernetes, and PostgreSQL announces changes with `LISTEN`/`NOTIFY`. What arrives within 200 ms is handled together.
 - A notification only says what kind of thing changed. Whoever gets it reads the current state from the database. After a lost connection, everything is read again.
 - Timers are only for deadlines, like a pod that has been silent for two minutes, and for trying again five seconds after an error. Two things are still looked at regularly, because nothing announces them: missed webhooks (see "Webhooks") and the memory of a builder pod (see "Builder pods").
-- A replica that does not lead waits for the advisory lock. The leader notices when the connection that holds the lock is closed. It then stops what only the leader does at once, also in the middle of it.
+- A replica that does not lead waits for the advisory lock, and gets it as soon as it is free. It waits with a new statement every minute, because PostgreSQL cannot clean up rows that were replaced since the oldest one started. The leader notices when the connection that holds the lock is closed. It then stops what only the leader does at once, also in the middle of it.
 - The API writes what a user asked for to the database. Only the scheduler acts on it.
 
 ## Crates
@@ -128,6 +128,7 @@ Private flake inputs need extra credentials on the Repository resource. The eval
 - Outputs that need a system or feature no builder offers are skipped, and shown as skipped with the reason.
 - Import from derivation is allowed for trusted builds and off for untrusted ones. What it builds stays in the evaluator pod. If an output needs it too, a builder builds it again.
 - The evaluator fetches only the commit itself, without its history. So `self.revCount` is not available.
+- With `acceptFlakeConfig`, trusted evaluations use the flake's `nixConfig` and report the caches it names. These count as upstreams of the whole Cache, because its repos share steps and results. They do for a week after they were last named, so that builds that rely on them can finish, or until the setting is turned off. Pods of untrusted builds use them too, but cannot add any. The server's own caches are left out.
 - A derivation whose `.drv` file is larger than 16 MiB cannot be built. Only the outputs that need it fail.
 - What Nix prints is passed on as it comes, and only its end is kept for the reason of a failure. A flake whose name or error for one output is larger than 16 MiB is unusable.
 - The number of nix-eval-jobs workers follows from the pod's memory limit, at about 4 GiB each.
@@ -160,12 +161,12 @@ Commit statuses are used on every host, since GitHub, Forgejo and Gitea all have
 
 ### Webhooks
 
-- The public address is one server setting. GitHub's webhook belongs to the app, Forgejo's and Gitea's to each repo.
+- The public address is one server setting. Every repo has its own webhook. On GitHub, the app creates it, and the app's own webhook is not used.
 - Secrets are not stored. Each is derived with HMAC from the server's webhook key, the git host with its address, the repo and a rotation number. So a server that was replaced cannot sign events for the new one.
-- The address is `/webhooks/<git host>/<repo id>`, and `/webhooks/<git host>` for GitHub. So the server knows which secret to check with before it reads the body.
+- The address is `/webhooks/<git host>/<repo id>`. So the server knows which secret to check with before it reads the body.
 - Raising `webhookRotation` on the GitHost gives every webhook a new secret. The previous one is accepted for one day. Forgejo and Gitea ignore a new secret for an existing webhook without an error, so there a new webhook replaces the old one. A hash of the secret is stored, so a changed webhook key is noticed too.
 - The server checks a repo when it starts, when a setting changes and every ten minutes, or after a minute if something failed. It repairs a webhook that was changed, disabled or deleted. It finds its own by the stored id, or by its address if the id is gone. It never touches others. An id only counts for the server it came from.
-- GitHub's webhook only sends what the app subscribed to, which only its owner can change. If `push` is missing, `WebhookReady` says so.
+- On GitHub, the app needs write access to "Webhooks". If that is missing, `WebhookReady` says so.
 
 **Missed pushes.** Each check also compares the branches on the git host with the newest known commits, and builds what is new. An event is not trusted to be the newest: it names the commit it replaces, and if that is not the one the server knows, nothing changes and the git host is asked after 70 seconds. The check leaves out branches that changed in the last minute, since a git host can show the old commit for a moment.
 
@@ -232,7 +233,7 @@ Retries skip finished derivations whose results are still in a cache. What clean
 | Table                  | Holds                                                                                                                                               |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repos`                | Synced from the Repository resource, and since when inactive                                                                                        |
-| `webhooks`             | Git host, repo if there is one per repo, id on the host and which server that is, rotation number, hash of the secret, state                        |
+| `webhooks`             | Git host, repo, id on the host and which server that is, rotation number, hash of the secret, state                        |
 | `events`               | Delivery ids already handled                                                                                                                        |
 | `scopes`               | Cache, and the pull request if untrusted                                                                                                            |
 | `builds`               | Repo, commit, scope, state, reason. Unique per repo, commit and scope                                                                               |
@@ -257,6 +258,7 @@ Retries skip finished derivations whose results are still in a cache. What clean
 | `objects`              | NARs: hash, size, size when compressed, when last needed                                                                                            |
 | `chunks`               | Files in S3 with parts of NARs: state, hash of the contents, size, when last needed                                                                 |
 | `object_chunks`        | Which chunks a NAR consists of, in their order                                                                                                      |
+| `flake_caches`         | Repo, address and keys of the caches that accepted flakes name, and when that was last |
 | `upstream_paths`       | What upstream caches answered, kept for one hour if missing and one day if present. Only counts for the same address and keys                                                                  |
 | `pushes`, `push_paths` | Cache, name if given, who pushed, when, whether complete, and the paths                                                                             |
 | `roots`                | What clean-up must keep for pushes                                                                                                                  |
@@ -447,7 +449,7 @@ Namespaced, and only read from Nixsmith's own namespace. The API group is `nixsm
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`                 | `github`, `forgejo` or `gitea`                                                                                                                                                          |
 | `url`                  | Address of the git host                                                                                                                                                                 |
-| `credentialsSecretRef` | GitHub: `app-id` and `private-key` of an app with read access to "Contents" and "Pull requests" and write access to "Commit statuses", which receives `push` and `pull_request` events. Without pull requests, their access and events are not needed. Others: a `token` with the scope `write:repository`, whose user is admin of the repos |
+| `credentialsSecretRef` | GitHub: `app-id` and `private-key` of an app with read access to "Contents" and "Pull requests" and write access to "Commit statuses" and "Webhooks". Without pull requests, access to them is not needed. Others: a `token` with the scope `write:repository`, whose user is admin of the repos |
 | `webhookRotation`      | A number, raised to give every webhook a new secret                                                                                                                                     |
 
 **Cache**
@@ -475,6 +477,7 @@ Namespaced, and only read from Nixsmith's own namespace. The API group is `nixsm
 | `publicRead`                              | `false`                   | Visible without login                          |
 | `outputs`                                 | the four kinds above      | Which kinds to build                           |
 | `systems`                                 | all the policy offers     |                                                |
+| `acceptFlakeConfig`                       | `false`                   | Whether evaluations use the flake's `nixConfig` |
 | `inputCredentialsSecretRef`               | none                      | `access-tokens` and `netrc`, as Nix reads them |
 | `maxPods`                                 | none                      | Limit for this repo                            |
 
@@ -511,7 +514,7 @@ Kubernetes itself refuses invalid fields when a resource is applied. The definit
 
 Changes take effect without a restart. Builds are only planned and started with settings that are saved in the database. Until that worked, they wait. Removing a Repository or Cache deletes no data: its row becomes inactive, and active again with its history if it returns, also under another resource name. Clean-up decides when inactive data goes.
 
-Deleting a Repository removes its webhook on Forgejo and Gitea. If the host stays unreachable, deletion goes through after a day and the leftover webhook is logged.
+Deleting a Repository removes its webhook. If the host stays unreachable, deletion goes through after a day and the leftover webhook is logged.
 
 ### Which pull requests are built
 
@@ -549,7 +552,7 @@ The chart needs Kubernetes 1.36, where user namespaces for pods are stable.
 - The seccomp profile in `deploy/seccomp/builder.json` has to be on every node, in the kubelet's seccomp folder. A pod cannot use a profile that is not there, and the chart does not put it there, since that takes access to the nodes' files.
 - Helm installs the resource definitions, but never updates them. After an upgrade, those in the chart's `crds` folder have to be applied. Flux can do that itself.
 
-A GitHub release publishes the images to `ghcr.io/krezh` and the chart to `oci://ghcr.io/krezh/charts/nixsmith`, for x86_64 only. `nix/publish` does the work, and its check publishes to a registry of its own. The chart goes last, so there is never one without its images. release-please keeps the version in `Cargo.toml`, `Cargo.lock` and `Chart.yaml` the same.
+A GitHub release publishes the images to `ghcr.io/krezh` and the chart to `oci://ghcr.io/krezh/charts/nixsmith`, for x86_64 only. `nix/publish` has a program for each image and one for the chart, and its check publishes to a registry of its own. The images are built once and then pushed by a job each. The chart goes last, so there is never one without its images. release-please keeps the version in `Cargo.toml`, `Cargo.lock` and `Chart.yaml` the same.
 
 Network policies let the pods that build reach the server, DNS and the internet, but no private addresses. The admin can add addresses for trusted code, for which pods have the label `nixsmith.dev/trust`.
 
@@ -658,7 +661,7 @@ Untrusted pull requests share nothing with each other, so a hostile one cannot p
 | `DELETE /api/v1/caches/{name}/names/{push name}`                   | Forget a name                                                                                           |
 | `GET /api/v1/me`                                                   | Who is logged in, and whether they may act                                                              |
 | `/auth/login`, `/auth/callback`, `/auth/logout`, `/auth/cli`       | Login                                                                                                   |
-| `/webhooks/<git host>`, `/webhooks/<git host>/<repo id>`           | Events from git hosts                                                                                   |
+| `/webhooks/<git host>/<repo id>`                                   | Events from git hosts                                                                                   |
 | `/cache/<name>/…`                                                  | Binary cache                                                                                            |
 | Everything else                                                    | The web UI                                                                                              |
 

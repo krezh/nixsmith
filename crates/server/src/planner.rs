@@ -180,10 +180,8 @@ impl Planner {
         let wanted = database.wanted_derivations(build.build).await?;
         // Read first: what finishes from here on is found in the cache.
         let taken = database.taken_derivations(build.scope).await?;
-        let nodes = self
-            .finder
-            .find(&readable, &cache.upstreams, &wanted)
-            .await?;
+        let upstreams = cache.all_upstreams(database).await?;
+        let nodes = self.finder.find(&readable, &upstreams, &wanted).await?;
 
         let new = new_plan(repo, &nodes, &wanted, &taken.keys().copied().collect());
         let to_build = new.steps.iter().flat_map(|step| &step.derivations);

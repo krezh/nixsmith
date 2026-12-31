@@ -72,6 +72,10 @@ pub struct RepositorySpec {
     #[schemars(length(min = 1))]
     pub systems: Option<Vec<String>>,
 
+    /// Whether to accept the `nixConfig` of the flake, like `--accept-flake-config`. Only read from trusted builds. The caches that it names become upstreams of the Cache.
+    #[serde(default)]
+    pub accept_flake_config: bool,
+
     /// Secret with the keys `access-tokens` and `netrc` for private flake inputs. Only used for trusted builds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_credentials_secret_ref: Option<Reference>,

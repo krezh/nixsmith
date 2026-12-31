@@ -1,5 +1,6 @@
 use std::future::pending;
 use std::panic::resume_unwind;
+use std::time::Duration;
 
 use nixsmith_store::{Database, Leadership, ObjectStorage};
 use tokio::task::JoinSet;
@@ -8,6 +9,8 @@ use tracing::{info, warn};
 
 use crate::storage_check::check_until_done;
 use crate::wake::RETRY;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 /// Whether this replica runs the controllers, or waits until it may.
 pub struct Role {
@@ -78,7 +81,7 @@ impl Role {
 /// Nobody plans builds or cleans up until the files are checked, since both rely on them.
 async fn lead(database: Database, storage: ObjectStorage) -> Leadership {
     loop {
-        match database.lead().await {
+        match database.lead(LONGEST_WAIT).await {
             Ok(mut leadership) => {
                 let is_checked = tokio::select! {
                     () = check_until_done(&database, &storage) => true,

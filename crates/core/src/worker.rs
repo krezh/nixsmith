@@ -17,6 +17,9 @@ pub struct EvaluationJob {
     /// Only runs once the network policy applies, for untrusted code.
     pub needs_isolation: bool,
     pub import_from_derivation: bool,
+    /// Whether to use the flake's `nixConfig`.
+    #[serde(default)]
+    pub accept_flake_config: bool,
     /// The most bytes of a log.
     pub log_limit: u64,
     /// Upstream caches and the keys of every cache, for import from derivation.
@@ -68,6 +71,11 @@ pub enum WorkerEvent {
     /// The first line of the commit's message.
     CommitRead {
         title: String,
+    },
+    /// The flake's `nixConfig` names caches. Only sent if the job accepts it.
+    CachesNamed {
+        urls: Vec<String>,
+        public_keys: Vec<String>,
     },
     OutputFound {
         attribute: String,

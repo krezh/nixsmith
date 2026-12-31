@@ -8,7 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use nixsmith_cache::{receive_bundle, receive_derivations};
-use nixsmith_core::{EventBatch, Needed, StorePath};
+use nixsmith_core::{EventBatch, Needed, StorePath, WorkerEvent};
 use nixsmith_forge::GitAccess;
 use nixsmith_store::{DerivationId, Work};
 use serde::Deserialize;
@@ -106,7 +106,8 @@ async fn needed(
     evaluator: Evaluator,
 ) -> Result<Json<Needed>, ApiError> {
     let scopes = evaluator.pod.readable.scope_ids();
-    let upstreams = &evaluator.pod.readable.cache.upstreams;
+    let cache = &evaluator.pod.readable.cache;
+    let upstreams = &cache.all_upstreams(&state.database).await?;
     let wanted = state.database.wanted_derivations(evaluator.build).await?;
     let missing = state.finder.find(&scopes, upstreams, &wanted).await?;
     let ids: Vec<DerivationId> = missing.keys().copied().collect();
@@ -134,9 +135,16 @@ async fn needed(
 async fn events(
     State(state): State<ApiState>,
     evaluator: Evaluator,
-    Json(batch): Json<EventBatch>,
+    Json(mut batch): Json<EventBatch>,
 ) -> Result<StatusCode, ApiError> {
     let Evaluator { pod, build } = evaluator;
+    // Its own caches are no upstreams, since clean-up would not know that they are relied on.
+    let own = format!("{}/cache/", state.public_url);
+    for event in &mut batch.events {
+        if let WorkerEvent::CachesNamed { urls, .. } = event {
+            urls.retain(|url| !url.starts_with(&own));
+        }
+    }
     let scopes = pod.readable.scope_ids();
     let database = &state.database;
     database

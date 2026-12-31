@@ -33,7 +33,7 @@ pub async fn start(
     };
     let id = state.database.start_push(&push).await?;
     let id = id.ok_or(ApiError::NotFound)?;
-    let upstreams = &pusher.cache.upstreams;
+    let upstreams = &pusher.cache.all_upstreams(&state.database).await?;
     let missing = state
         .finder
         .absent(&[pusher.scope], upstreams, paths)
@@ -53,7 +53,7 @@ pub async fn complete(
     let pusher = Pusher::check(&state, &cache, &headers).await?;
     let paths = state.database.push_paths(&pusher.cache.name, id).await?;
     let paths = paths.ok_or(ApiError::NotFound)?;
-    let upstreams = &pusher.cache.upstreams;
+    let upstreams = &pusher.cache.all_upstreams(&state.database).await?;
     state
         .publisher
         .check_present(&[pusher.scope], upstreams, &paths)

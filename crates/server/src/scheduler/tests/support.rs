@@ -31,6 +31,8 @@ pub struct FakePods {
     pub refuses: Cell<bool>,
     /// The memory limit of each pod that was started.
     pub memory: RefCell<Vec<String>>,
+    /// What each pod that was started has to do.
+    pub jobs: RefCell<Vec<Value>>,
 }
 
 impl Pods for &FakePods {
@@ -57,11 +59,13 @@ impl Pods for &FakePods {
         kind: &str,
         attempt: Uuid,
         settings: &PodSettings,
-        _: String,
+        job: String,
     ) -> Result<(), kube::Error> {
         if self.refuses.get() {
             return Err(kube::Error::LinesCodecMaxLineLengthExceeded);
         }
+        let job = serde_json::from_str(&job).unwrap();
+        self.jobs.borrow_mut().push(job);
         let mut pods = self.pods.borrow_mut();
         pods.insert((kind.into(), attempt), PodPhase::Running);
         let limits = settings.resources.limits.as_ref();
@@ -115,6 +119,7 @@ impl World {
             name: repo.into(),
             cache: name.clone(),
             public_read: false,
+            accept_flake_config: true,
         });
         database.sync_settings(&[settings], &repos).await.unwrap();
         database.trusted_scope(&name).await.unwrap();
