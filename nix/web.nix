@@ -10,6 +10,7 @@ pkgs.stdenv.mkDerivation {
       ../Cargo.toml
       ../Cargo.lock
       ../crates
+      ../vendor
     ];
   };
 

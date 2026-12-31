@@ -34,7 +34,7 @@ Pods run in their own namespace, separate from the server's. There the server ma
 | ----------- | ------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `core`      | Shared types, rules and wording, API and worker messages. Must compile to WebAssembly | nothing                                             |
 | `forge`     | Git hosts: webhooks, events, statuses, pull requests, git access                      | `core`                                              |
-| `eval`      | Runs nix-eval-jobs and reads its output                                               | `core`                                              |
+| `eval`      | Fetches the inputs of flakes and evaluates them with evix                             | `core`                                              |
 | `scheduler` | Plans steps and decides what runs next, as plain functions                            | `core`                                              |
 | `engine`    | Runs builds through Nix's daemon                                                      | `core`                                              |
 | `store`     | PostgreSQL and S3                                                                     | `core`                                              |
@@ -91,7 +91,7 @@ trait Engine {
 ## From push to result
 
 1. **Event.** The webhook signature is checked in constant time before anything in the body is used. Bodies without a signature, or for an unknown repo, are not even received. Then the branch and pull request rules decide whether to build.
-2. **Evaluation.** An evaluator pod runs nix-eval-jobs on `packages`, `checks`, `nixosConfigurations` and `devShells`. For a NixOS configuration it builds `config.system.build.toplevel`.
+2. **Evaluation.** An evaluator pod fetches the flake's inputs, and then evaluates `packages`, `checks`, `nixosConfigurations` and `devShells`. For a NixOS configuration it builds `config.system.build.toplevel`.
 3. **Upload.** It sends the `.drv` files, from which the server reads the dependency graph itself, so a pod cannot lie about it. Then it sends the list of outputs, in parts of at most 1 MiB. The server answers with what no cache has, and the pod uploads the `.drv` files and sources that are needed to build that.
 4. **Planning.** The server drops what the cache or an upstream cache already has, and divides the rest into steps. This can take minutes for a whole system, so it happens next to the scheduler, for up to four scopes at once. Builds of the same scope share steps and are planned one after another.
 5. **Building.** Each step runs in a fresh builder pod. Every finished derivation is uploaded at once, not only at the end.
@@ -128,11 +128,29 @@ Private flake inputs need extra credentials on the Repository resource. The eval
 - Outputs that need a system or feature no builder offers are skipped, and shown as skipped with the reason.
 - Import from derivation is allowed for trusted builds and off for untrusted ones. What it builds stays in the evaluator pod. If an output needs it too, a builder builds it again.
 - The evaluator fetches only the commit itself, without its history. So `self.revCount` is not available.
-- With `acceptFlakeConfig`, trusted evaluations use the flake's `nixConfig` and report the caches it names. These count as upstreams of the whole Cache, because its repos share steps and results. They do for a week after they were last named, so that builds that rely on them can finish, or until the setting is turned off. Pods of untrusted builds use them too, but cannot add any. The server's own caches are left out.
+- With `acceptFlakeConfig`, trusted evaluations use the caches, their keys, the experimental features and `allow-import-from-derivation` of the flake's `nixConfig`, and report the caches. Other settings could turn off the sandbox or read the pod's tokens, so they are ignored. These count as upstreams of the whole Cache, because its repos share steps and results. They do for a week after they were last named, so that builds that rely on them can finish, or until the setting is turned off. Pods of untrusted builds use them too, but cannot add any. The server's own caches are left out.
 - A derivation whose `.drv` file is larger than 16 MiB cannot be built. Only the outputs that need it fail.
-- What Nix prints is passed on as it comes, and only its end is kept for the reason of a failure. A flake whose name or error for one output is larger than 16 MiB is unusable.
-- The number of nix-eval-jobs workers follows from the pod's memory limit, at about 4 GiB each.
+- What Nix prints is passed on as it comes, and only its end is kept for the reason of a failure.
 - Content-addressed derivations whose output path is unknown before building are refused with a clear message in the first version.
+
+### Memory of an evaluation
+
+The evaluator uses [evix](https://github.com/manic-systems/evix), a library that runs Nix's own evaluator in worker processes. The workers are the same program, started again. Unlike in nix-eval-jobs, Nix's garbage collector works while an output is evaluated. The largest system of one real flake then needs 2.2 GiB instead of 3.6 GiB.
+
+- Inputs are fetched first, two at a time, by a separate `nix` process. The memory this takes is free again before the evaluation.
+- Three quarters of the pod's memory are for workers, and the number of workers follows from that, at about 4 GiB each.
+- A worker that used more than 1500 MiB starts again before the next output.
+- A worker cannot get more than its share. Nix then collects garbage more often, and if that is not enough, only this output fails, and its reason names the limit. Without this limit the kernel would stop the whole pod.
+
+`vendor/nix-bindings-sys` is a copy of the crate through which evix calls Nix, with one line changed to build with Nix 2.36. It can go once evix uses a release that does.
+
+### Flake inputs
+
+The evaluator uploads the inputs to the build's scope, while it evaluates. Later evaluations find them there, because Nix asks its caches for every locked input before it asks where the input comes from. So an evaluation also works if that place is down.
+
+- With credentials for private inputs, any input can be private. So if the cache is public, none are uploaded here. One that a derivation has as its source is uploaded like any other source.- The inputs of an untrusted pull request stay in its own area, like all its results.
+- They are not needed by any result, so clean-up goes by their last use, and each evaluation is one.
+- A failed upload does not stop the evaluation.
 
 ### Derivations and sources
 
@@ -477,7 +495,7 @@ Namespaced, and only read from Nixsmith's own namespace. The API group is `nixsm
 | `publicRead`                              | `false`                   | Visible without login                          |
 | `outputs`                                 | the four kinds above      | Which kinds to build                           |
 | `systems`                                 | all the policy offers     |                                                |
-| `acceptFlakeConfig`                       | `false`                   | Whether evaluations use the flake's `nixConfig` |
+| `acceptFlakeConfig`                       | `false`                   | Whether evaluations use caches and a few other settings from the flake's `nixConfig` |
 | `inputCredentialsSecretRef`               | none                      | `access-tokens` and `netrc`, as Nix reads them |
 | `maxPods`                                 | none                      | Limit for this repo                            |
 

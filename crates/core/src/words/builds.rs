@@ -158,8 +158,14 @@ pub fn percent(build: &BuildSummary) -> Option<u64> {
     (is_building && outputs.total > 0).then(|| done.min(outputs.total) * 100 / outputs.total)
 }
 
+/// The first line that tells something. Nix can put a stack trace before the actual error, which
+/// may have lost its start.
 pub fn first_line(reason: &str) -> String {
-    sentence(reason.lines().next().unwrap_or_default().trim())
+    let mut lines = reason.lines().map(str::trim);
+    let first = lines.next().unwrap_or_default();
+    let has_trace = first == "error:" || first.starts_with('…');
+    let error = lines.find(|line| has_trace && line.starts_with("error: "));
+    sentence(error.unwrap_or(first))
 }
 
 #[cfg(test)]

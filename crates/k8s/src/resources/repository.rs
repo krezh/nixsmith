@@ -72,7 +72,7 @@ pub struct RepositorySpec {
     #[schemars(length(min = 1))]
     pub systems: Option<Vec<String>>,
 
-    /// Whether to accept the `nixConfig` of the flake, like `--accept-flake-config`. Only read from trusted builds. The caches that it names become upstreams of the Cache.
+    /// Whether to use the caches, their keys, the experimental features and `allow-import-from-derivation` from the `nixConfig` of the flake. Only read from trusted builds. The caches that it names become upstreams of the Cache.
     #[serde(default)]
     pub accept_flake_config: bool,
 

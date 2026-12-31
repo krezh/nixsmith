@@ -112,7 +112,7 @@ spec:
   publicRead: true
 ```
 
-The repo needs a `flake.nix`. Nixsmith builds its `packages`, `checks`, `nixosConfigurations` and `devShells`, or only those in `outputs`.
+The repo needs a `flake.nix`. Nixsmith builds its `packages`, `checks`, `nixosConfigurations` and `devShells`, or only those in `outputs`. Anything in them that is not a package fails, except a set of packages with `recurseForDerivations = true`.
 
 - Without `branches`, only the default branch is built. Pull requests are built too, see below.
 - `publicRead` shows builds and logs without login. A private repo with a public cache gets a warning, because the cache also has its sources.
@@ -141,9 +141,14 @@ spec:
   acceptFlakeConfig: true
 ```
 
-Nixsmith then uses the `nixConfig` of the flake, like Nix does with `--accept-flake-config`. It never reads that of untrusted pull requests.
+Nixsmith then uses these settings from the `nixConfig` of the flake. It never reads that of untrusted pull requests.
 
-- Evaluations use all of its settings.
+- `extra-substituters` and `extra-trusted-public-keys`, for caches with an `http` or `https` address
+- `extra-experimental-features`
+- `allow-import-from-derivation`
+
+The first three also work without `extra-`, but only add to Nixsmith's own. Every other setting is ignored, and the log of the evaluation names it. Otherwise everyone who can push to the repo could turn off the sandbox and read the credentials for private inputs.
+
 - The caches in `extra-substituters`, with the keys in `extra-trusted-public-keys`, count as `upstreams` of the Cache until a week after a flake last named them. So they are used for every repo with that Cache, and machines that use it need them too.
 - As in Nix, `extra-trusted-substituters` alone only allows caches, and does not use them.
 - If one of the caches does not answer, builds wait for it.
@@ -162,6 +167,8 @@ spec:
 | `netrc`         | A netrc file, for inputs that are downloaded with a password   |
 
 One of them is enough. Only trusted builds get them.
+
+Nixsmith keeps the inputs of flakes in the cache, so that later evaluations start faster. It does not do that for a repo with this setting whose cache is public. But like every source, a private input that a package is built from still gets into the cache. If that must stay private, use a cache that is not public.
 
 ## Builders
 

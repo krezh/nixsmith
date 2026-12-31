@@ -8,7 +8,7 @@ Kubernetes-native CI for Nix, with a distributed builder and a cache.
 - `e2e` runs the end-to-end tests in `tests/e2e`, in virtual machines. Needs KVM.
 - `cluster` starts the same machines to work with by hand: two Kubernetes nodes, PostgreSQL, S3 and Forgejo. Ctrl-C removes them.
 - `nix flake check path:.` runs everything with Nix, including the end-to-end tests.
-- `cargo run -p nixsmith-eval --example evaluate -- path:tests/e2e/flake` evaluates a flake the way a pod does. Needs nix-eval-jobs.
+- `cargo run -p nixsmith-eval --example evaluate -- path:tests/e2e/flake` evaluates a flake the way a pod does. Needs Nix, not Lix.
 - `cargo run -p nixsmith-engine --example build -- <store> <.drv file> [inputs...]` builds the way a pod does. Needs Nix, not Lix.
 - `trunk build` in `crates/web` builds the web UI. Its tests and `cargo run -p nixsmith-web --example preview` show the last one built.
 - `cargo run -p nixsmith-k8s --example write_definitions` updates `deploy/chart/crds` after a change to the resource types.

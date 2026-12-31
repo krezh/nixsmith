@@ -1,0 +1,27 @@
+[package]
+name = "nix-bindings-sys"
+version = "0.2352.0"
+edition = "2024"
+description = "Raw, unsafe FFI bindings to the Nix C API"
+license = "MIT"
+repository = "https://github.com/notashelf/nix-bindings"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[features]
+default = ["full"]
+full = ["store", "expr", "util", "flake", "main", "shim"]
+expr = []
+flake = []
+main = []
+shim = ["store", "expr"]
+store = []
+util = []
+
+[build-dependencies]
+bindgen = { version = "0.73.2", default-features = false, features = ["logging", "runtime"] }
+cc = "1.4.6"
+doxygen-bindgen = "0.1.4"
+pkg-config = "0.3.34"

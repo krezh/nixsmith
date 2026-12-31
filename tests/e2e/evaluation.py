@@ -256,7 +256,10 @@ with subtest("One broken output does not stop the others, and other systems are 
     commit = commit_flake(
         "cat > flake.nix <<'EOF'\n"
         '{ outputs = _: let d = system: name: derivation { inherit system name; builder = "/bin/sh"; args = [ "-c" "echo > $out" ]; };'
-        ' in { packages.x86_64-linux = { good = d "x86_64-linux" "good"; bad = throw "this is broken"; };'
+        ' in { packages.x86_64-linux = { good = d "x86_64-linux" "good"; bad = throw "this is broken"; no = false;'
+        ' made-up = { type = "derivation"; name = "made-up"; system = "x86_64-linux";'
+        ' drvPath = "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-made-up.drv"; };'
+        ' set.a = 1; group = { recurseForDerivations = true; a = d "x86_64-linux" "a"; b = 1; }; };'
         ' packages.aarch64-linux.arm = throw "evaluated"; }; }\nEOF',
         "partly-broken",
     )
@@ -264,6 +267,7 @@ with subtest("One broken output does not stop the others, and other systems are 
     wait_for_build(build, "failed")
     rows = query(
         "SELECT attribute, state, reason LIKE '%this is broken%' OR reason LIKE '%aarch64-linux'"
+        " OR reason IN ('It is not a package', 'Its derivation does not exist')"
         f" FROM outputs WHERE build_id = {build} ORDER BY attribute"
     ).splitlines()
     t.assertEqual(
@@ -272,6 +276,10 @@ with subtest("One broken output does not stop the others, and other systems are 
             "packages.aarch64-linux.arm|skipped|t",
             "packages.x86_64-linux.bad|failed|t",
             "packages.x86_64-linux.good|succeeded|",
+            "packages.x86_64-linux.group.a|succeeded|",
+            "packages.x86_64-linux.made-up|failed|t",
+            "packages.x86_64-linux.no|failed|t",
+            "packages.x86_64-linux.set|failed|t",
         ],
     )
 
@@ -286,7 +294,7 @@ with subtest("Import from derivation works for a trusted build, and not for a pu
     importing_flake = (
         "cat > flake.nix <<'EOF'\n"
         # Ignored until the Repository accepts it.
-        "{ nixConfig.allow-import-from-derivation = false;"
+        "{ nixConfig.allow-import-from-derivation = false; nixConfig.sandbox = false;"
         ' nixConfig.extra-substituters = [ "http://cache.example" ];'
         ' nixConfig.extra-trusted-public-keys = [ "example-1:key" ];'
         ' outputs = _: let run = name: script: derivation { inherit name; system = "x86_64-linux";'
@@ -323,8 +331,110 @@ with subtest("A Repository can accept the nixConfig of its flake"):
     reason = query(f"SELECT reason FROM outputs WHERE build_id = {build}")
     t.assertIn("allow-import-from-derivation", reason)
     t.assertEqual(query(named_caches), "http://cache.example|{example-1:key}")
+    printed = api(f"builds/{build}/logs/evaluation")
+    t.assertIn('The flake\'s setting "sandbox" is not used', printed)
     control.succeed(apply(resource("Repository", "test-flake", REPO)))
     wait_for_condition("test-flake", "Accepted", "True")
+
+with subtest("Inputs of a flake are in the cache for the next evaluation"):
+    services.succeed(
+        "mkdir /tmp/input && echo 'from the input' > /tmp/input/text",
+        "git -C /tmp/input init -b main && git -C /tmp/input add text",
+        "git -C /tmp/input -c user.name=test -c user.email=test@localhost commit -m start",
+        "git -C /tmp/input push http://nixsmith:only-for-tests@localhost:3000/nixsmith/input.git main",
+    )
+
+    def build_with_input(name: str) -> None:
+        change = (
+            "cat > flake.nix <<'EOF'\n"
+            f'{{ inputs.input = {{ url = "git+http://{SERVICES_IP}:3000/nixsmith/input.git"; flake = false; }};'
+            f' outputs = {{ input, ... }}: {{ packages.x86_64-linux.{name} = derivation {{ name = "{name}";'
+            ' system = "x86_64-linux"; builder = "/bin/sh"; text = builtins.readFile "${input}/text";'
+            ' args = [ "-ec" "echo $text > $out" ]; }; }; }\nEOF\n'
+            "cp /tmp/flake.lock . 2> /dev/null || { git add flake.nix"
+            " && nix --extra-experimental-features 'nix-command flakes' flake lock"
+            " && cp flake.lock /tmp/flake.lock; }; git add flake.lock"
+        )
+        build = add_build(commit_flake(change, name), "scopes.repo_id IS NULL")
+        wait_for_build(build, "succeeded")
+
+    build_with_input("with-input")
+    t.assertEqual(query("SELECT count(*) FROM cache_paths WHERE path LIKE '%-source'"), "1")
+    # Now only the cache has it.
+    services.succeed(f"curl --fail -s -X DELETE {REPO_API.removesuffix('test-flake')}input")
+    build_with_input("without-input")
+
+with subtest("Private inputs need the repo's credentials, and stay out of a public cache"):
+    input_login = f"machine {SERVICES_IP} login nixsmith password only-for-tests"
+    archive = f"http://{SERVICES_IP}:3000/nixsmith/secret/archive/main.tar.gz"
+    services.succeed(
+        f"curl --fail -s {REPO_API.removesuffix('repos/nixsmith/test-flake')}user/repos"
+        ' -H \'content-type: application/json\' -d \'{"name": "secret", "private": true}\'',
+        # The cache already has the contents of the other input.
+        "echo 'only for some' > /tmp/input/text",
+        "git -C /tmp/input -c user.name=test -c user.email=test@localhost commit -a -m secret",
+        "git -C /tmp/input push http://nixsmith:only-for-tests@localhost:3000/nixsmith/secret.git main",
+        f"echo '{input_login}' > /tmp/input-netrc",
+    )
+    # Forgejo notices a little later that the repo is not empty any more.
+    wait_until(services, f"curl --fail -s --netrc-file /tmp/input-netrc -o /dev/null {archive}")
+    services.fail(f"curl --fail -s -o /dev/null {archive}")
+    commit = commit_flake(
+        "cat > flake.nix <<'EOF'\n"
+        f'{{ inputs.secret = {{ url = "{archive}";'
+        " flake = false; }; outputs = { secret, ... }: { packages.x86_64-linux.private = derivation {"
+        ' name = "private"; system = "x86_64-linux"; builder = "/bin/sh";'
+        ' text = builtins.readFile "${secret}/text"; args = [ "-ec" "echo $text > $out" ]; }; }; }\nEOF\n'
+        "git add flake.nix && nix --extra-experimental-features 'nix-command flakes'"
+        " --option netrc-file /tmp/input-netrc flake lock && git add flake.lock",
+        "private-input",
+    )
+    build = add_build(commit, "scopes.repo_id IS NULL")
+    wait_for_build(build, "failed")
+
+    control.succeed("kubectl delete secret inputs --ignore-not-found")
+    with_credentials = {**REPO, "inputCredentialsSecretRef": {"name": "inputs"}}
+    control.succeed(apply(resource("Repository", "test-flake", with_credentials)))
+    wait_for_condition("test-flake", "InputsReady", "False")
+    save_secret("inputs", {"netrc": input_login})
+    wait_for_condition("test-flake", "InputsReady", "True")
+    query(
+        f"UPDATE builds SET state = 'queued', reason = NULL, finished_at = NULL WHERE id = {build}"
+    )
+    wait_for_build(build, "succeeded")
+    t.assertEqual(query("SELECT count(*) FROM cache_paths WHERE path LIKE '%-source'"), "1")
+    control.succeed(apply(resource("Repository", "test-flake", REPO)))
+
+with subtest("An output that needs too much memory does not stop the others"):
+    policy = {"evaluator": {"resources": {"limits": {"memory": "512Mi"}}}}
+    control.succeed(apply(resource("BuilderPolicy", "default", policy)))
+    commit = commit_flake(
+        "cat > flake.nix <<'EOF'\n"
+        '{ outputs = _: let d = name: more: derivation ({ inherit name; system = "x86_64-linux";'
+        ' builder = "/bin/sh"; args = [ "-c" "echo > $out" ]; } // more);'
+        " grow = builtins.foldl' (all: n: let new = builtins.genList (i: i * n) 1000000;"
+        " in builtins.deepSeq new [ new all ]) [ ] (builtins.genList (i: i) 1000);"
+        ' in { packages.x86_64-linux = { a = d "a" { }; greedy = d "greedy" { v = builtins.length grow; };'
+        ' z = d "z" { }; }; }; }\nEOF',
+        "greedy",
+    )
+    build = add_build(commit, "scopes.repo_id IS NULL")
+    wait_for_build(build, "failed")
+    rows = query(
+        f"SELECT attribute, state, reason FROM outputs WHERE build_id = {build} ORDER BY attribute"
+    ).splitlines()
+    t.assertEqual(
+        rows,
+        [
+            "packages.x86_64-linux.a|succeeded|",
+            "packages.x86_64-linux.greedy|failed|Its evaluation needs more than 384 MiB of memory",
+            "packages.x86_64-linux.z|succeeded|",
+        ],
+    )
+    t.assertEqual(
+        query(f"SELECT count(*) FROM attempts WHERE evaluated_build_id = {build}"), "1"
+    )
+    control.succeed(apply(resource("BuilderPolicy", "default", {})))
 
 with subtest("A deleted evaluator pod is replaced"):
     # Without a node the pod cannot finish before it is deleted.

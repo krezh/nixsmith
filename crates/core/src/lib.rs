@@ -27,7 +27,9 @@ mod worker;
 
 pub use branches::is_branch_wanted;
 pub use commit_status::{CommitStatus, StatusState};
-pub use content_address::{ContentAddress, ContentAddressError, check_content_address, check_text};
+pub use content_address::{
+    ContentAddress, ContentAddressError, check_content_address, check_text, source_path,
+};
 pub use derivation::{Derivation, DerivationError, DerivationOutput};
 pub use derivation_stream::{DerivationStream, StreamError};
 pub use derivation_text::SyntaxError;

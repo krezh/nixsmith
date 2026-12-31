@@ -1,12 +1,18 @@
-//! Evaluates flakes with nix-eval-jobs.
+//! Evaluates flakes with evix.
 
 mod evaluate;
+mod flake_config;
 mod graph;
-mod named_caches;
+mod inputs;
+mod nix_log;
 mod output;
 mod select;
+mod worker;
 
-pub use evaluate::{Evaluation, EvaluationError, evaluate};
+pub use evaluate::{Evaluation, EvaluationError, WorkerMemory, evaluate};
+pub use flake_config::FlakeConfig;
 pub use graph::Graph;
-pub use named_caches::NamedCaches;
+pub use inputs::{fetch_inputs, fetched_inputs};
+pub use nix_log::{NixLines, NixLog, OnlyNix};
 pub use output::Output;
+pub use worker::{WorkerError, run_if_worker};

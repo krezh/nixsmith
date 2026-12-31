@@ -1,8 +1,8 @@
-/// The function that tells nix-eval-jobs which outputs to evaluate.
-pub fn select(kinds: &[String], systems: &[String]) -> String {
+/// The expression whose outputs are evaluated.
+pub fn select(flake: &str, kinds: &[String], systems: &[String]) -> String {
     let function = include_str!("select.nix");
-    let (kinds, systems) = (list(kinds), list(systems));
-    format!("({function}) {{ kinds = {kinds}; systems = {systems}; }}")
+    let (flake, kinds, systems) = (string(flake), list(kinds), list(systems));
+    format!("({function}) {{ flake = {flake}; kinds = {kinds}; systems = {systems}; }}")
 }
 
 fn list(items: &[String]) -> String {

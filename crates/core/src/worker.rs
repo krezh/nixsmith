@@ -20,6 +20,9 @@ pub struct EvaluationJob {
     /// Whether to use the flake's `nixConfig`.
     #[serde(default)]
     pub accept_flake_config: bool,
+    /// Whether to put the flake's inputs into the cache, for later evaluations.
+    #[serde(default)]
+    pub cache_inputs: bool,
     /// The most bytes of a log.
     pub log_limit: u64,
     /// Upstream caches and the keys of every cache, for import from derivation.

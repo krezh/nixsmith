@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.2.0"
@@ -29,6 +30,7 @@ base64 = "0.23.1"
 bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 ed25519-dalek = "3.0.0"
+evix = "3.1.1"
 fastcdc = { version = "5.0.0", features = ["tokio"] }
 fantoccini = { version = "0.22.2", default-features = false }
 futures = "0.3.34"
@@ -54,6 +56,7 @@ reqwest = { version = "0.13.5", default-features = false, features = [
   "rustls",
   "stream",
 ] }
+rustix = { version = "1.1.7", features = ["process"] }
 schemars = "1.2.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -97,6 +100,10 @@ web-sys = { version = "0.3.107", features = [
   "Navigator",
 ] }
 zstd = "0.14.6"
+
+# The released one does not build with Nix 2.36.
+[patch.crates-io]
+nix-bindings-sys = { path = "vendor/nix-bindings-sys" }
 
 # Browsers download it, so it has to be small.
 [profile.web]

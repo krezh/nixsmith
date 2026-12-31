@@ -1,16 +1,20 @@
+use std::error::Error;
 use std::io;
 use std::path::Path;
 
-use nixsmith_core::{EvaluationJob, EventBatch, WorkerEvent};
-use nixsmith_eval::{Evaluation, EvaluationError, Graph, NamedCaches, Output, evaluate};
+use nixsmith_core::{EvaluationJob, EventBatch, StorePath, WorkerEvent};
+use nixsmith_eval::{
+    Evaluation, EvaluationError, FlakeConfig, Graph, NixLines, Output, evaluate, fetch_inputs,
+    fetched_inputs,
+};
 use nixsmith_worker::{
     JobError, LogBuffer, NixSettings, Server, ServerError, UploadError, WORK_FOLDER, read_job,
     stay_alive, upload_derivation_files, upload_derivations, upload_paths, wait_for_isolation,
 };
-use tracing::info;
+use tracing::{info, warn};
 
-use crate::source::SourceError;
-use crate::{resources, source};
+use crate::resources::{self, Resources};
+use crate::source::{self, SourceError};
 
 /// A problem with the pod or the server. The server then starts another pod.
 #[derive(Debug, thiserror::Error)]
@@ -29,17 +33,17 @@ pub enum RunError {
     Evaluation(EvaluationError),
 }
 
-pub async fn run() -> Result<(), RunError> {
+pub async fn run(printed: NixLines) -> Result<(), RunError> {
     let job: EvaluationJob = read_job()?;
     let server = Server::new(&job.server, &job.token)?;
     tokio::select! {
-        result = work(&job, &server) => result,
+        result = work(&job, &server, printed) => result,
         // Ends first if the server cancelled the attempt.
         error = stay_alive::<WorkerEvent>(&server) => Err(error.into()),
     }
 }
 
-async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
+async fn work(job: &EvaluationJob, server: &Server, mut printed: NixLines) -> Result<(), RunError> {
     if job.needs_isolation
         && let Err(error) = wait_for_isolation().await
     {
@@ -54,14 +58,17 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
     let source = source::fetch(job, work).await?;
     let title = source::title(&source, work).await?;
     let mut events = vec![WorkerEvent::CommitRead { title }];
+    let mut config = FlakeConfig::default();
     if job.accept_flake_config {
-        let NamedCaches { urls, public_keys } = NamedCaches::read(&source, &job.commit).await?;
-        info!(?urls, "caches in the nixConfig");
+        config = FlakeConfig::read(&source, &job.commit).await?;
+        let (urls, public_keys) = (config.caches(), config.public_keys());
+        // Not their addresses, which can have a password.
+        info!(caches = urls.len(), "caches in the nixConfig");
         events.push(WorkerEvent::CachesNamed { urls, public_keys });
     }
     let first = events.len() as u64 + 1;
     server.send_events(&EventBatch { first: 1, events }).await?;
-    let (workers, memory) = resources::for_evaluation();
+    let Resources { workers, memory } = resources::for_evaluation();
     let evaluation = Evaluation {
         flake: format!(
             "git+file://{}?rev={}&shallow=1",
@@ -71,13 +78,33 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
         kinds: job.kinds.clone(),
         systems: job.systems.clone(),
         features: job.features.clone(),
+        settings: config.settings.clone(),
         workers,
         memory,
     };
-    info!(workers, memory, "evaluating");
     let log = LogBuffer::new(None, job.log_limit);
     let evaluate = async {
-        let outputs = evaluate(&evaluation, &|line| log.add(line)).await;
+        let outputs = async {
+            let log = |line: &str| log.add(line);
+            for name in &config.ignored {
+                log(&format!("The flake's setting {name:?} is not used"));
+            }
+            fetch_inputs(&evaluation.flake, &evaluation.settings, &log).await?;
+            let inputs = match job.cache_inputs {
+                true => fetched_inputs(&source).await?,
+                false => vec![],
+            };
+            info!(inputs = inputs.len(), workers, ?memory, "evaluating");
+            let evaluate = evaluate(&evaluation, &mut printed, &log);
+            let cache = async {
+                cache_inputs(server, &inputs).await;
+                Ok(())
+            };
+            // Does not wait for the inputs if the evaluation fails.
+            let (outputs, ()) = tokio::try_join!(evaluate, cache)?;
+            Ok(outputs)
+        };
+        let outputs = outputs.await;
         log.close();
         outputs
     };
@@ -124,14 +151,22 @@ async fn work(job: &EvaluationJob, server: &Server) -> Result<(), RunError> {
     Ok(())
 }
 
+/// Later evaluations are only faster with these, so a problem does not stop this one.
+async fn cache_inputs(server: &Server, inputs: &[StorePath]) {
+    if inputs.is_empty() {
+        return;
+    }
+    match upload_paths(server, inputs).await {
+        Ok(uploaded) => info!(uploaded, "inputs"),
+        Err(error) => warn!(error = &error as &dyn Error, "could not cache the inputs"),
+    }
+}
+
 fn nix_settings(job: &EvaluationJob) -> NixSettings {
     let mut others = vec![(
         "allow-import-from-derivation",
         job.import_from_derivation.to_string(),
     )];
-    if job.accept_flake_config {
-        others.push(("accept-flake-config", "true".into()));
-    }
     let tokens = job.access_tokens.clone();
     others.extend(tokens.map(|tokens| ("access-tokens", tokens)));
     NixSettings {

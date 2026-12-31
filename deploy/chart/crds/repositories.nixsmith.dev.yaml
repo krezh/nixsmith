@@ -39,9 +39,9 @@ spec:
               acceptFlakeConfig:
                 default: false
                 description: >-
-                  Whether to accept the `nixConfig` of the flake, like `--accept-flake-config`.
-                  Only read from trusted builds. The caches that it names become upstreams of the
-                  Cache.
+                  Whether to use the caches, their keys, the experimental features and
+                  `allow-import-from-derivation` from the `nixConfig` of the flake. Only read from trusted
+                  builds. The caches that it names become upstreams of the Cache.
                 type: boolean
               branches:
                 description: >-

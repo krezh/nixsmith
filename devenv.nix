@@ -5,6 +5,9 @@
   ...
 }:
 
+let
+  bindings = import ./nix/bindings.nix { inherit lib pkgs; };
+in
 {
   services.postgres = {
     enable = true;
@@ -12,6 +15,8 @@
   };
   env.DATABASE_URL = "postgres:///postgres?host=${config.env.PGHOST}";
 
+  env.LIBCLANG_PATH = bindings.env.LIBCLANG_PATH;
+  env.BINDGEN_EXTRA_CLANG_ARGS = bindings.env.BINDGEN_EXTRA_CLANG_ARGS;
   env.NIXSMITH_FONTS = import ./nix/fonts.nix { inherit lib pkgs; };
   env.WEB_DIR = "${config.devenv.root}/target/site";
 
@@ -27,7 +32,9 @@
     pkgs.lld
     pkgs.trunk
     (import ./nix/wasm-bindgen-cli.nix { inherit lib pkgs; })
-  ];
+    pkgs.pkg-config
+  ]
+  ++ bindings.buildInputs;
 
   languages.rust = {
     enable = true;

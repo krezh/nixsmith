@@ -27,6 +27,7 @@ pub fn evaluation_job(
         needs_isolation: !is_trusted,
         import_from_derivation: is_trusted,
         accept_flake_config: is_trusted && repo.repository.accept_flake_config,
+        cache_inputs: may_cache_inputs(cache.public, &inputs),
         log_limit: LOG_LIMIT,
         upstreams: cache.upstreams.iter().map(|u| u.url.clone()).collect(),
         public_keys: public_keys(cache, evaluation.trust),
@@ -57,6 +58,12 @@ pub fn build_job(
     }
 }
 
+/// With credentials, any of the inputs can be private. Everyone could then download it from a
+/// public cache.
+fn may_cache_inputs(is_public: bool, inputs: &InputCredentials) -> bool {
+    !is_public || (inputs.access_tokens.is_none() && inputs.netrc.is_none())
+}
+
 /// The keys of everything a pod may use. Untrusted results only count for untrusted pods.
 fn public_keys(cache: &ServedCache, trust: TrustLevel) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
@@ -71,3 +78,7 @@ fn public_keys(cache: &ServedCache, trust: TrustLevel) -> Vec<String> {
     }
     keys
 }
+
+#[cfg(test)]
+#[path = "jobs_test.rs"]
+mod tests;

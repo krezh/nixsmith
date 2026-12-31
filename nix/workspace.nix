@@ -5,6 +5,9 @@
   web,
 }:
 
+let
+  bindings = import ./bindings.nix { inherit lib pkgs; };
+in
 pkgs.rustPlatform.buildRustPackage {
   pname = "nixsmith-workspace";
   version = (lib.importTOML ../Cargo.toml).workspace.package.version;
@@ -16,6 +19,7 @@ pkgs.rustPlatform.buildRustPackage {
       ../Cargo.lock
       ../crates
       ../deploy/chart/crds
+      ../vendor
     ];
   };
 
@@ -25,7 +29,8 @@ pkgs.rustPlatform.buildRustPackage {
   buildInputs = [
     pkgs.aws-lc
     pkgs.zstd
-  ];
+  ]
+  ++ bindings.buildInputs;
 
   nativeCheckInputs = [
     pkgs.cacert
@@ -37,10 +42,12 @@ pkgs.rustPlatform.buildRustPackage {
     postgresql
     pkgs.postgresqlTestHook
   ];
-  env.WEB_DIR = web;
-  # Chromium draws no text without any system font.
-  env.FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
-  env.postgresqlTestUserOptions = "LOGIN CREATEDB";
+  env = bindings.env // {
+    WEB_DIR = web;
+    # Chromium draws no text without any system font.
+    FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+    postgresqlTestUserOptions = "LOGIN CREATEDB";
+  };
   # Chromium writes to its home directory.
   postgresqlTestSetupPost = ''
     export HOME=$TMPDIR

@@ -34,5 +34,5 @@ in
     server = program "nixsmith-server";
   };
   builder = worker "nixsmith-builder" [ ];
-  evaluator = worker "nixsmith-evaluator" [ pkgs.nix-eval-jobs ];
+  evaluator = worker "nixsmith-evaluator" [ ];
 }

@@ -10,6 +10,7 @@ pkgs.rustPlatform.buildRustPackage {
       ../Cargo.toml
       ../Cargo.lock
       ../crates
+      ../vendor
     ];
   };
 

@@ -77,6 +77,23 @@ fn the_top_of_a_finished_build() {
 }
 
 #[test]
+fn a_stack_trace_does_not_hide_the_error() {
+    for (reason, expected) in [
+        ("error: broken\n  at flake.nix:2:1", "Error: broken"),
+        (
+            "error:\n  … while it runs\n\n  error: broken\n  at x",
+            "Error: broken",
+        ),
+        ("… of a trace\n\n  error: broken", "Error: broken"),
+        ("it failed\nerror: something else", "It failed"),
+        ("error:", "Error:"),
+        ("", ""),
+    ] {
+        assert_eq!(first_line(reason), expected, "{reason}");
+    }
+}
+
+#[test]
 fn where_a_build_comes_from() {
     let mut build = build(BuildState::Queued, 0, 0, 0);
     assert_eq!(

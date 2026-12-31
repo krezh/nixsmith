@@ -113,6 +113,12 @@ fn store_path(
     ))
 }
 
+/// Where Nix puts the source of a flake input, from the hash of its NAR.
+pub fn source_path(nar_hash: Sha256Hash) -> StorePath {
+    let path = named_path(&format!("source:sha256:{}", hex(&nar_hash.0)), "source");
+    path.parse().expect("a hash and a name are a store path")
+}
+
 /// The last step in calculating any store path.
 pub(crate) fn named_path(digest: &str, name: &str) -> String {
     let fingerprint = format!("{digest}:/nix/store:{name}");
@@ -182,6 +188,16 @@ mod tests {
         assert_eq!(check(FLAT, &flat, FILE), Ok(()));
         let derivation = new(format!("text:{DERIVATION_FILE}"), &[DERIVATION_INPUT]);
         assert_eq!(check(DERIVATION, &derivation, DERIVATION_FILE), Ok(()));
+    }
+
+    /// From a lock file, and what Nix made of it.
+    #[test]
+    fn a_flake_input_has_the_path_that_nix_uses() {
+        let hash = "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=";
+        assert_eq!(
+            source_path(hash.parse().unwrap()).as_str(),
+            "zimbf2mqc7ky8x7z0mj9m8idm3m0pv9s-source"
+        );
     }
 
     #[test]
