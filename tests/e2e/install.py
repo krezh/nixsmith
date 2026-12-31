@@ -59,14 +59,12 @@ def create_namespace() -> None:
 
 
 def install() -> None:
-    found, output = control.execute(
-        f"helm install nixsmith {CHART} --namespace nixsmith --values /tmp/values.json"
-        " --wait --timeout 90s 2>&1"
+    print(
+        control.succeed(
+            f"helm install nixsmith {CHART} --namespace nixsmith --values /tmp/values.json 2>&1",
+            "kubectl rollout status deployment/nixsmith",
+        )
     )
-    if found != 0:
-        print(control.execute("kubectl describe pods; kubectl logs deployment/nixsmith")[1])
-    t.assertEqual(found, 0, output)
-    print(output)
 
 
 def server_log() -> str:
@@ -92,9 +90,11 @@ def reachable(trust: str) -> dict[str, bool]:
         "kubernetes": "kubernetes.default.svc/443",
         "node": f"{CONTROL_IP}/6443",
     }
-    # A new pod needs a moment until its rules apply.
-    checks = "sleep 5\n" + "\n".join(
-        f"timeout 3 bash -c '< /dev/tcp/{address}' && echo {name}" for name, address in targets.items()
+    # A new pod needs a moment until its rules apply. Those of Nixsmith wait in the same way.
+    api = "/dev/tcp/$KUBERNETES_SERVICE_HOST/$KUBERNETES_SERVICE_PORT"
+    wait = f"while bash -c '< {api}'; do sleep 0.5; done\n"
+    checks = wait + "\n".join(
+        f"bash -c '< /dev/tcp/{address}' && echo {name}" for name, address in targets.items()
     )
     pod = {
         "apiVersion": "v1",

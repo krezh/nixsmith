@@ -1,6 +1,8 @@
-use futures::FutureExt;
-use futures::future::BoxFuture;
+use std::future::pending;
+use std::panic::resume_unwind;
+
 use nixsmith_store::{Database, Leadership, ObjectStorage};
+use tokio::task::JoinSet;
 use tokio::time::sleep;
 use tracing::{info, warn};
 
@@ -15,16 +17,20 @@ pub struct Role {
 }
 
 enum State {
-    Waiting(BoxFuture<'static, Leadership>),
+    /// A task of its own, since it holds connections to the database that others need while nobody
+    /// waits for it. Dropping this stops it.
+    Waiting(JoinSet<Leadership>),
     Leading(Leadership),
 }
 
 impl Role {
     pub fn new(database: &Database, storage: &ObjectStorage) -> Self {
+        let mut task = JoinSet::new();
+        task.spawn(lead(database.clone(), storage.clone()));
         Self {
             database: database.clone(),
             storage: storage.clone(),
-            state: State::Waiting(lead(database.clone(), storage.clone()).boxed()),
+            state: State::Waiting(task),
         }
     }
 
@@ -35,8 +41,12 @@ impl Role {
     /// Ends when this replica starts or stops leading.
     pub async fn changed(&mut self) {
         match &mut self.state {
-            State::Waiting(leadership) => {
-                self.state = State::Leading(leadership.await);
+            State::Waiting(task) => {
+                let Some(ended) = task.join_next().await else {
+                    return pending().await;
+                };
+                let leadership = ended.unwrap_or_else(|error| resume_unwind(error.into_panic()));
+                self.state = State::Leading(leadership);
                 info!("this replica now runs the controllers");
             }
             State::Leading(leadership) => {
@@ -84,3 +94,7 @@ async fn lead(database: Database, storage: ObjectStorage) -> Leadership {
         sleep(RETRY).await;
     }
 }
+
+#[cfg(test)]
+#[path = "role_test.rs"]
+mod tests;

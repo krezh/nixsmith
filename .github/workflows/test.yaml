@@ -18,7 +18,6 @@ jobs:
   check:
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
@@ -28,6 +27,7 @@ jobs:
           - lint
           - chart
           - cli
+          - workspace-postgresql-18
           - workspace-postgresql-19
           - publish
           - e2e

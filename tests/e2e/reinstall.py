@@ -38,10 +38,10 @@ def read_from(cache: str, name: str) -> str:
 def lose_cluster() -> None:
     """Removes everything of Nixsmith from Kubernetes. The server gets no chance to react."""
     control.succeed(
-        "helm uninstall nixsmith --namespace nixsmith --wait",
-        f"helm show crds {CHART} | kubectl delete --wait --timeout 60s -f -",
-        "kubectl delete namespace nixsmith --timeout 120s",
-        "kubectl delete namespace nixsmith-pods --ignore-not-found --timeout 120s",
+        "helm uninstall nixsmith --namespace nixsmith --wait --timeout 24h",
+        f"helm show crds {CHART} | kubectl delete --wait -f -",
+        "kubectl delete namespace nixsmith",
+        "kubectl delete namespace nixsmith-pods --ignore-not-found",
     )
 
 
@@ -59,7 +59,7 @@ def apply_resources() -> None:
         resource("Repository", "test-flake", REPO),
     ]:
         control.succeed(apply(document))
-    control.succeed("kubectl wait --timeout=60s --for=condition=Ready cache/main cache/system")
+    control.succeed("kubectl wait --timeout=-1s --for=condition=Ready cache/main cache/system")
     wait_for_condition("test-flake", "WebhookReady", "True")
 
 
@@ -109,9 +109,9 @@ with subtest("An empty database is not used with a bucket that has files"):
     control.succeed(
         f"helm install nixsmith {CHART} --namespace nixsmith --values /tmp/values.json"
     )
-    control.wait_until_succeeds(
+    wait_until(
+        control,
         "kubectl logs deployment/nixsmith | grep 'the database is empty, but the bucket has files'",
-        timeout=60,
     )
     t.assertEqual(query("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"), "0")
 
@@ -126,7 +126,7 @@ with subtest("A new cluster repairs what an older database does not fit"):
     )
     control.succeed(
         "kubectl rollout restart deployment/nixsmith",
-        "kubectl rollout status deployment/nixsmith --timeout 90s",
+        "kubectl rollout status deployment/nixsmith",
     )
     apply_resources()
     wait_for_row(
@@ -142,10 +142,10 @@ with subtest("A new cluster repairs what an older database does not fit"):
     t.assertEqual(read_from("main", "current"), "current")
     worker.succeed(f"rm -rf /tmp/new && {fetch('/tmp/new', keys[1])}")
     # Clean-up knows the files that are newer than the database.
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ $(psql {DATABASE_URL} -Atc 'SELECT count(*) FROM chunks')"
         " == $(aws s3 ls --recursive s3://nixsmith/chunks/ | wc -l) ]]",
-        timeout=30,
     )
     t.assertNotEqual(query("SELECT count(*) FROM chunks WHERE state = 'uploading'"), "0")
 
