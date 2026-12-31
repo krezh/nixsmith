@@ -35,10 +35,10 @@ runs:
       shell: bash
       run: |
         shopt -s globstar nullglob
-        caches=("${RUNNER_TEMP}"/parts/**/nix-cache-info)
-        [ ${#caches[@]} -gt 0 ] || { echo "::error::no parts to import"; exit 1; }
-        for cache in "${caches[@]}"; do
-          nix copy --all --no-check-sigs --from "file://$(dirname "${cache}")"
+        results=("${RUNNER_TEMP}"/parts/**/result-path)
+        [ ${#results[@]} -gt 0 ] || { echo "::error::no parts to import"; exit 1; }
+        for result in "${results[@]}"; do
+          nix copy --no-check-sigs --from "file://$(dirname "${result}")" "$(cat "${result}")"
         done
 
     - name: Build
@@ -50,7 +50,10 @@ runs:
     - name: Export the result
       if: inputs.artifact != ''
       shell: bash
-      run: nix copy --to "file://${RUNNER_TEMP}/export?compression=none" "$(readlink -f "${RUNNER_TEMP}/result")"
+      run: |
+        result="$(readlink -f "${RUNNER_TEMP}/result")"
+        nix copy --to "file://${RUNNER_TEMP}/export?compression=none" "${result}"
+        echo "${result}" > "${RUNNER_TEMP}/export/result-path"
 
     - name: Upload the result
       if: inputs.artifact != ''
