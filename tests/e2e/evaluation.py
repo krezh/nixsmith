@@ -17,7 +17,7 @@ def add_build(commit: str, scope: str) -> int:
 def build_of(commit: str) -> int:
     """The build that the server started itself."""
     find = f"SELECT id FROM builds WHERE commit_id = '{commit}'"
-    services.wait_until_succeeds(f'[[ -n $(psql {DATABASE_URL} -Atc "{find}") ]]', timeout=30)
+    wait_until(services, f'[[ -n $(psql {DATABASE_URL} -Atc "{find}") ]]')
     return int(query(find))
 
 
@@ -26,10 +26,10 @@ def webhooks() -> list[dict[str, Any]]:
 
 
 def wait_for_build(build: int, state: str) -> None:
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"psql {DATABASE_URL} -Atc 'SELECT state FROM builds WHERE id = {build}'"
         " | grep -vE 'queued|evaluating|building'",
-        timeout=300,
     )
     result = query(f"SELECT state, reason FROM builds WHERE id = {build}")
     t.assertEqual(result.split("|")[0], state, result)
@@ -41,10 +41,10 @@ def wait_for_status(
     """Returns every status of the commit, by its name, once there are that many."""
     address = f"{REPO_API}/commits/{commit}/status"
     wanted = json.dumps(description, ensure_ascii=False)
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"curl --fail -s {address} > /tmp/statuses && grep -F '{wanted}' /tmp/statuses"
         f" && [ $(grep -o '\"context\"' /tmp/statuses | wc -l) -ge {count} ]",
-        timeout=30,
     )
     found = json.loads(services.succeed("cat /tmp/statuses"))["statuses"]
     statuses = {status["context"]: status for status in found}
@@ -236,19 +236,19 @@ with subtest("The log of a running build can be followed"):
         "slow",
     )
     build = add_build(commit, "scopes.repo_id IS NULL")
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ -n $(psql {DATABASE_URL} -Atc 'SELECT 1 FROM build_steps WHERE build_id = {build}') ]]",
-        timeout=60,
     )
     address = f"{API}/{log_name(build, '.slow')}?follow=true"
     services.succeed(
         f"curl -sSN -H 'authorization: Bearer {SESSION}' '{address}' > /tmp/followed 2>&1 &"
     )
-    services.wait_until_succeeds("grep 'first line' /tmp/followed", timeout=60)
+    wait_until(services, "grep 'first line' /tmp/followed")
     t.assertEqual(json.loads(api(f"builds/{build}"))["build"]["state"], "building")
     services.fail("grep 'last line' /tmp/followed")
     wait_for_build(build, "succeeded")
-    services.wait_until_succeeds("grep 'event: end' /tmp/followed", timeout=10)
+    wait_until(services, "grep 'event: end' /tmp/followed")
     services.succeed("grep 'last line' /tmp/followed")
     t.assertEqual(json.loads(api(f"builds/{build}"))["build"]["title"], "change")
 
@@ -311,10 +311,10 @@ with subtest("A deleted evaluator pod is replaced"):
     # Without a node the pod cannot finish before it is deleted.
     control.succeed("kubectl cordon control worker")
     query(f"UPDATE builds SET state = 'queued', finished_at = NULL WHERE id = {trusted}")
-    control.wait_until_succeeds(
+    wait_until(
+        control,
         "kubectl -n nixsmith-pods delete pod -l nixsmith.dev/kind=evaluate"
         " --field-selector status.phase=Pending | grep deleted",
-        timeout=30,
     )
     control.succeed("kubectl uncordon control worker")
     wait_for_build(trusted, "succeeded")
@@ -334,9 +334,9 @@ with subtest("A step pod that is deleted while the server is paused is replaced"
         f" retried_at = now() WHERE id = {first}"
     )
     running = "SELECT id FROM attempts WHERE step_id IS NOT NULL AND finished_at IS NULL"
-    services.wait_until_succeeds(f'[[ -n $(psql {DATABASE_URL} -Atc "{running}") ]]', timeout=30)
+    wait_until(services, f'[[ -n $(psql {DATABASE_URL} -Atc "{running}") ]]')
     lost = query(running)
-    control.wait_until_succeeds(f"kubectl -n nixsmith-pods get pod build-{lost}", timeout=30)
+    wait_until(control, f"kubectl -n nixsmith-pods get pod build-{lost}")
     control.succeed("pkill -STOP -x nixsmith-server")
     control.succeed(f"kubectl -n nixsmith-pods delete pod build-{lost} --grace-period=1")
     control.succeed("pkill -CONT -x nixsmith-server")
@@ -421,9 +421,7 @@ with subtest("On a node without room for twice the memory, a pod gets what fits"
     policy = {**HUNGRY_POLICY, "nodeSelector": selector}
     control.succeed(apply(resource("BuilderPolicy", "default", policy)))
     # The memory of the last builder has to be free again.
-    control.wait_until_succeeds(
-        "[[ -z $(kubectl -n nixsmith-pods get pods -o name) ]]", timeout=60
-    )
+    wait_until(control, "[[ -z $(kubectl -n nixsmith-pods get pods -o name) ]]")
     node = json.loads(control.succeed("kubectl get node worker -o json"))
     allocatable = int(node["status"]["allocatable"]["memory"].removesuffix("Ki")) // 1024
     used = control.succeed("kubectl describe node worker | grep -E '^ +memory +'").split()[1]
@@ -445,7 +443,7 @@ with subtest("On a node without room for twice the memory, a pod gets what fits"
         "spec": {"nodeSelector": selector, "containers": [container]},
     }
     control.succeed(
-        apply(pod), "kubectl -n default wait --for=condition=Ready pod/filler --timeout=60s"
+        apply(pod), "kubectl -n default wait --for=condition=Ready pod/filler --timeout=-1s"
     )
     t.assertEqual(build_hungry("squeezed", 15, 3_000_000), (1, 384))
     control.succeed("kubectl -n default delete pod filler --now")

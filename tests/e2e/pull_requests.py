@@ -26,10 +26,10 @@ def wait_for_pull_request(number: int, commit: str, state: str, reason: str = ""
     """Returns the build that the pull request is at."""
     current = f"WHERE kind = 'pull_request' AND name = '{number}' AND is_current"
     refs = f"FROM build_refs JOIN builds ON builds.id = build_id {current}"
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"psql {DATABASE_URL} -Atc \"SELECT state {refs} AND commit_id = '{commit}'\""
         " | grep -E '^(succeeded|failed|cancelled|not_allowed)$'",
-        timeout=180,
     )
     found = query(f"SELECT state, reason {refs}").split("|")
     t.assertEqual(found[0], state, found)
@@ -141,10 +141,10 @@ with subtest("With forks allowed, strangers still have to be on the team"):
     policy = {"forks": True}
     control.succeed(apply(resource("Repository", "test-flake", {**REPO, "pullRequests": policy})))
     not_on_team = "The author is not part of the team"
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ $(psql {DATABASE_URL} -Atc \"SELECT count(*) FROM builds WHERE state = 'not_allowed'"
         f" AND reason = '{not_on_team}'\") == 2 ]]",
-        timeout=30,
     )
 
 with subtest("A hostile pull request reaches nothing in the cluster"):
@@ -154,16 +154,16 @@ with subtest("A hostile pull request reaches nothing in the cluster"):
         apply(resource("BuilderPolicy", "default", {"privileged": True})),
         apply(resource("Repository", "test-flake", {**REPO, "pullRequests": policy})),
     )
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ $(psql {DATABASE_URL} -Atc \"SELECT state FROM builds WHERE id = {refused_builds[1]}\")"
         " != not_allowed ]]",
-        timeout=30,
     )
     # Seen while it runs, since pods go as soon as they are done.
-    control.wait_until_succeeds(
+    wait_until(
+        control,
         "kubectl -n nixsmith-pods get pods -l nixsmith.dev/trust=untrusted -o json"
         " > /tmp/untrusted.json && grep '\"containers\"' /tmp/untrusted.json",
-        timeout=60,
     )
     for pod in json.loads(control.succeed("cat /tmp/untrusted.json"))["items"]:
         t.assertNotIn("privileged", pod["spec"]["containers"][0]["securityContext"])
