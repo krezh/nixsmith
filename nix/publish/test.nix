@@ -3,7 +3,7 @@
   pkgs,
   chart,
   images,
-  publish,
+  programs,
 }:
 
 let
@@ -28,8 +28,8 @@ pkgs.runCommand "nixsmith-publish-test"
       pkgs.distribution
       pkgs.kubernetes-helm
       pkgs.skopeo
-      publish
-    ];
+    ]
+    ++ lib.attrValues programs;
   }
   ''
     export HOME=$TMPDIR PLAIN_HTTP=1 REGISTRY_USER=ci
@@ -37,11 +37,13 @@ pkgs.runCommand "nixsmith-publish-test"
     registry serve ${config} > registry.log 2>&1 &
     curl -s --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:5000/v2/
 
-    if REGISTRY_PASSWORD=wrong publish localhost:5000/krezh; then
-      echo "publishing worked with a wrong password" >&2
-      exit 1
-    fi
-    REGISTRY_PASSWORD=only-for-tests publish localhost:5000/krezh
+    for name in ${toString (lib.attrNames programs)}; do
+      if REGISTRY_PASSWORD=wrong "publish-$name" localhost:5000/krezh; then
+        echo "publish-$name worked with a wrong password" >&2
+        exit 1
+      fi
+      REGISTRY_PASSWORD=only-for-tests "publish-$name" localhost:5000/krezh
+    done
 
     for image in ${toString (lib.attrNames images)}; do
       skopeo inspect --tls-verify=false --creds ci:only-for-tests \

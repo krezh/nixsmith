@@ -11,14 +11,11 @@ concurrency:
 permissions: {}
 
 jobs:
-  release:
-    name: Publish images and chart
+  version:
+    name: version
     runs-on: ubuntu-latest
-    environment: prod
-    timeout-minutes: 90
     permissions:
-      contents: write # append install instructions to the release notes
-      packages: write # push the images and chart to GHCR
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,19 +29,172 @@ jobs:
           version=$(yq -e -p toml -o yaml '.workspace.package.version' Cargo.toml)
           [ "${version}" = "${TAG}" ] || { echo "::error::the workspace has version ${version}"; exit 1; }
 
-      - name: Install Nix
-        uses: krezh/nix-action@d90dbf2020e6b029faed266150b54c0bc434c734 # v1.0.0
+  web:
+    name: web
+    needs:
+      - version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.web
+          artifact: web
 
-      - name: Build
-        run: nix build -L --out-link publish ".#publish"
+  programs:
+    name: programs
+    needs:
+      - version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: programs
+          artifact: programs
 
-      - name: Push images and chart to GHCR
+  image-server:
+    name: image-server
+    needs:
+      - web
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: server-image
+          uses: "{web,programs}"
+          artifact: image-server
+
+  image-builder:
+    name: image-builder
+    needs:
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: builder-image
+          uses: "programs"
+          artifact: image-builder
+
+  image-evaluator:
+    name: image-evaluator
+    needs:
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: evaluator-image
+          uses: "programs"
+          artifact: image-evaluator
+
+  push-server:
+    name: push-server
+    needs:
+      - image-server
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: publish-server
+          uses: image-server
+
+      - name: Push to GHCR
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
-        run: ./publish/bin/publish "ghcr.io/${OWNER}"
+        run: nix run ".#publish-server" -- "ghcr.io/${OWNER}"
 
+  push-builder:
+    name: push-builder
+    needs:
+      - image-builder
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: publish-builder
+          uses: image-builder
+
+      - name: Push to GHCR
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: nix run ".#publish-builder" -- "ghcr.io/${OWNER}"
+
+  push-evaluator:
+    name: push-evaluator
+    needs:
+      - image-evaluator
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: publish-evaluator
+          uses: image-evaluator
+
+      - name: Push to GHCR
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: nix run ".#publish-evaluator" -- "ghcr.io/${OWNER}"
+
+  push-chart:
+    name: push-chart
+    needs:
+      - push-server
+      - push-builder
+      - push-evaluator
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: publish-chart
+
+      - name: Push to GHCR
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: nix run ".#publish-chart" -- "ghcr.io/${OWNER}"
+
+  release-notes:
+    name: release-notes
+    needs:
+      - push-chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # append install instructions to the release notes
+    steps:
       - name: Add install instructions to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

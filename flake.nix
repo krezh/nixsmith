@@ -35,16 +35,21 @@
           workspace-postgresql-19 = workspace pkgs.postgresql_19;
         }
       );
+      programs = forAllSystems (
+        system:
+        # The checks run the tests, and only those need the web UI.
+        workspaces.${system}.workspace-postgresql-18.overrideAttrs (previous: {
+          pname = "nixsmith-programs";
+          doCheck = false;
+          env = removeAttrs previous.env [ "WEB_DIR" ];
+        })
+      );
       images = forAllSystems (
         system:
         import ./nix/images {
           inherit lib;
           pkgs = nixpkgs.legacyPackages.${system};
-          # The checks run the tests.
-          nixsmith = workspaces.${system}.workspace-postgresql-18.overrideAttrs {
-            pname = "nixsmith-programs";
-            doCheck = false;
-          };
+          nixsmith = programs.${system};
           inherit (workspaces.${system}) web;
         }
       );
@@ -59,8 +64,8 @@
           };
         in
         rec {
-          publish = import ./nix/publish parts;
-          test = import ./nix/publish/test.nix (parts // { inherit publish; });
+          programs = import ./nix/publish parts;
+          test = import ./nix/publish/test.nix (parts // { inherit programs; });
         }
       );
       e2e = import ./tests/e2e {
@@ -86,9 +91,10 @@
         system:
         {
           inherit (workspaces.${system}) chart cli;
-          inherit (publishing.${system}) publish;
+          programs = programs.${system};
         }
         // lib.mapAttrs' (name: lib.nameValuePair "${name}-image") images.${system}
+        // lib.mapAttrs' (name: lib.nameValuePair "publish-${name}") publishing.${system}.programs
       )) { x86_64-linux.cluster = e2e.cluster.driver; };
     };
 }

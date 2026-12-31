@@ -12,40 +12,180 @@ concurrency:
 permissions: {}
 
 jobs:
-  check:
-    name: ${{ matrix.check }}
+  lint:
+    name: lint
+    needs:
+      - web
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        check:
-          - lint
-          - chart
-          - cli
-          - workspace-postgresql-18
-          - workspace-postgresql-19
-          - publish
-          - e2e
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/nix-build
         with:
-          persist-credentials: false
+          part: checks.x86_64-linux.lint
+          uses: web
 
-      - name: Install Nix
-        uses: krezh/nix-action@d90dbf2020e6b029faed266150b54c0bc434c734 # v1.0.0
+  chart:
+    name: chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.chart
+          artifact: chart
 
-      - name: Run the check
-        env:
-          CHECK: ${{ matrix.check }}
-        run: nix build --no-link -L ".#checks.x86_64-linux.${CHECK}"
+  cli:
+    name: cli
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.cli
+          artifact: cli
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.web
+          artifact: web
+
+  programs:
+    name: programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: programs
+          artifact: programs
+
+  image-server:
+    name: image-server
+    needs:
+      - web
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: server-image
+          uses: "{web,programs}"
+          artifact: image-server
+
+  image-builder:
+    name: image-builder
+    needs:
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: builder-image
+          uses: "programs"
+          artifact: image-builder
+
+  image-evaluator:
+    name: image-evaluator
+    needs:
+      - programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: evaluator-image
+          uses: "programs"
+          artifact: image-evaluator
+
+  postgresql-18:
+    name: postgresql-18
+    needs:
+      - web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.workspace-postgresql-18
+          uses: "web"
+
+  postgresql-19:
+    name: postgresql-19
+    needs:
+      - web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.workspace-postgresql-19
+          uses: "web"
+
+  publish:
+    name: publish
+    needs:
+      - chart
+      - image-server
+      - image-builder
+      - image-evaluator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.publish
+          uses: "{chart,image-*}"
+
+  e2e:
+    name: e2e
+    needs:
+      - chart
+      - cli
+      - image-server
+      - image-builder
+      - image-evaluator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.e2e
+          uses: "{chart,cli,image-*}"
 
   success:
     name: Success
     needs:
-      - check
+      - lint
+      - chart
+      - cli
+      - web
+      - programs
+      - image-server
+      - image-builder
+      - image-evaluator
+      - postgresql-18
+      - postgresql-19
+      - publish
+      - e2e
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
