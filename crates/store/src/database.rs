@@ -1,4 +1,5 @@
 use sqlx::migrate::Migrator;
+use sqlx::postgres::PgConnectOptions;
 use sqlx::{PgPool, query, query_scalar};
 
 use crate::postgres_version::{UnsupportedPostgres, check_version};
@@ -32,7 +33,9 @@ impl Database {
 
     /// Connects without any change to the database, which may have no schema yet.
     pub async fn open(url: &str) -> Result<Self, ConnectError> {
-        let pool = PgPool::connect(url).await?;
+        // PgBouncer refuses settings that it does not know.
+        let options = url.parse::<PgConnectOptions>()?.extra_float_digits(None);
+        let pool = PgPool::connect_with(options).await?;
         let version = query_scalar("SELECT current_setting('server_version_num')::integer")
             .fetch_one(&pool)
             .await?;

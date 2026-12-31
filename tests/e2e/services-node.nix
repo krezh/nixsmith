@@ -5,6 +5,10 @@
 }:
 
 let
+  certificates = import ./certificates.nix {
+    inherit pkgs;
+    address = config.networking.primaryIPAddress;
+  };
   s3 = {
     GARAGE_DEFAULT_ACCESS_KEY = "GK000000000000000000000001";
     GARAGE_DEFAULT_SECRET_KEY = "0000000000000000000000000000000000000000000000000000000000000001";
@@ -29,6 +33,25 @@ in
       CREATE DATABASE nixsmith OWNER nixsmith;
     '';
   };
+
+  services.pgbouncer = {
+    enable = true;
+    settings = {
+      databases.nixsmith = "host=127.0.0.1 dbname=nixsmith";
+      pgbouncer = {
+        listen_addr = "*";
+        pool_mode = "session";
+        default_pool_size = 50;
+        auth_type = "cert";
+        auth_file = "${pkgs.writeText "users" ''"nixsmith" "nixsmith"''}";
+        client_tls_sslmode = "verify-full";
+        client_tls_ca_file = "${certificates}/ca.crt";
+        client_tls_cert_file = "${certificates}/server.crt";
+        client_tls_key_file = "${certificates}/server.key";
+      };
+    };
+  };
+  environment.etc."certificates".source = certificates;
 
   services.garage = {
     enable = true;

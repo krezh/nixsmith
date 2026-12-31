@@ -397,6 +397,21 @@ Each time a replica starts to lead, it compares both once. It plans no builds an
 
 The bucket alone is not enough. Only the database knows which chunks a NAR consists of and which path it belongs to.
 
+### A second bucket
+
+Planned for after the first version: an optional second bucket, for storage that has no backup of its own. It belongs on other storage than the first one. With one bucket, nothing changes.
+
+- **Writing:** a file goes to the first bucket, and nothing waits for the second. The database remembers in the same transaction what is still to be copied, and the leading server copies it right after. If the second bucket is out of reach, builds go on and the copies follow later.
+- **Reading:** from the first bucket. A file that is missing there comes from the second one, and is put back.
+- **Starting with an empty first bucket:** the check at the start counts a file as lost only if both buckets lack it. The leading server fills the first bucket from the second. Meanwhile the caches are served and builds run.
+- **Lost in both:** the same as with one bucket.
+- **Wrong bucket:** a first bucket that has files, but none that the database counts on, is still refused. The same goes for the second one. An empty database does not start if either bucket has files.
+- **Deleting:** what clean-up deletes from the first bucket stays in the second for a number of days that the admin sets. That has to be at least as long as the oldest database backup is kept, so that every backup still has its files. Files in the second bucket that the database does not know go after the same time.
+- **Turning it on later:** everything that the first bucket has is copied once.
+- **Metrics:** how many files are still to be copied, and for how long the oldest one has waited.
+
+If the first bucket is lost, files that were not copied yet are lost with it. The database needs its own backup, because neither bucket can be read without it.
+
 ### Comparing revisions
 
 Planned for after the first version: showing what changed between two builds or two pushes of a name, and posting it on a pull request. A pull request is compared with the commit it branched from, or with the newest build of its target branch if that commit was never built. The comparison includes packages added, removed and updated, the change in total size, and which dependency caused a rebuild.
@@ -521,7 +536,11 @@ Builds that someone starts by hand are trusted. Git hosts also find commits that
 
 ## Installing
 
-`nix/images` builds one image each for the server, the builder and the evaluator, and `deploy/chart` is the Helm chart. Both have the version of the workspace. `values.yaml` explains every setting. The chart needs Kubernetes 1.36, where user namespaces for pods are stable.
+`nix/images` builds one image each for the server, the builder and the evaluator, and `deploy/chart` is the Helm chart. Both have the version of the workspace. `values.yaml` explains every setting.
+
+The chart is based on bjw-s's `common` library chart. Everything about the server's pod, service, routes and service account is a value of that library, with Nixsmith's defaults. The chart turns its own settings into environment variables of the server, and has templates only for what is in the namespace of the builds and for access to the Kubernetes API. The library is in the repo as an archive in `deploy/chart/charts`, so that a build needs no network. Renovate updates it.
+
+The chart needs Kubernetes 1.36, where user namespaces for pods are stable.
 
 - Secrets are never values of the chart. It only takes the names of existing ones: the database's address, S3 keys, the webhook key and the OIDC client.
 - In its own namespace the server may read the resources, write their status, and read secrets. In the namespace for builds it may manage pods, resize them and create secrets, but not read them. It has no rights in the whole cluster.
@@ -714,4 +733,4 @@ Metrics and health checks are on a port of their own, `MONITORING_ADDRESS`, that
 
 ## Not in the first version
 
-aarch64, the config file in each repo, pushing to an external cache, notifications, comparing revisions, and content-addressed derivations.
+aarch64, the config file in each repo, pushing to an external cache, notifications, comparing revisions, a second bucket, and content-addressed derivations.

@@ -1,0 +1,23 @@
+publicUrl: https://nixsmith.example.com
+database:
+  existingSecret:
+    name: nixsmith-postgres
+    key: url
+s3:
+  bucket: nixsmith
+webhooks:
+  existingSecret:
+    name: webhooks
+defaultPodOptions:
+  labels:
+    example.com/databases: "true"
+  schedulingGates:
+    - name: example.com/certificate
+persistence:
+  postgres-certs:
+    type: secret
+    name: "{{ .Release.Name }}-postgres-cert"
+    defaultMode: 0600
+    globalMounts:
+      - path: /var/run/secrets/postgresql
+        readOnly: true

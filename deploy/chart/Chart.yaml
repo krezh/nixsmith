@@ -9,5 +9,9 @@ home: https://github.com/krezh/nixsmith
 sources:
   - https://github.com/krezh/nixsmith
 kubeVersion: ">=1.36.0-0"
+dependencies:
+  - name: common
+    repository: oci://ghcr.io/bjw-s-labs/helm
+    version: 5.5.2
 annotations:
   artifacthub.io/license: AGPL-3.0-only

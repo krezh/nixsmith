@@ -11,6 +11,11 @@ pkgs.runCommand "nixsmith-chart-${version}.tgz"
   ''
     export HOME=$TMPDIR
     cp -r ${../deploy/chart} nixsmith
+    helm dependency list nixsmith | tee dependencies
+    if ! grep -qw ok dependencies || grep -qE 'missing|wrong|unpacked|invalid' dependencies; then
+      echo "run 'helm dependency update deploy/chart'" >&2
+      exit 1
+    fi
     for values in ${../tests/chart}/*.yaml; do
       helm lint --strict nixsmith --values "$values"
       helm template nixsmith nixsmith --namespace nixsmith --values "$values" > /dev/null

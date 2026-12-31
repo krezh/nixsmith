@@ -3,55 +3,85 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "global": { "type": "object" },
-    "publicUrl": { "type": "string", "pattern": "^(https?://[^/?#]+(:[0-9]+)?/?)?$" },
-    "replicas": { "type": "integer", "minimum": 0 },
-    "images": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
-        "pullSecrets": { "type": "array", "items": { "type": "object" } },
-        "server": { "$ref": "#/definitions/image" },
-        "builder": { "$ref": "#/definitions/image" },
-        "evaluator": { "$ref": "#/definitions/image" }
-      }
+    "global": {
+      "type": "object"
+    },
+    "common": {
+      "type": "object"
+    },
+    "publicUrl": {
+      "type": "string",
+      "pattern": "^(https?://[^/?#]+(:[0-9]+)?/?)?$"
     },
     "database": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "existingSecret": { "$ref": "#/definitions/secretKey" } }
+      "properties": {
+        "existingSecret": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
     },
     "s3": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "bucket": { "type": "string" },
-        "region": { "type": "string" },
-        "endpoint": { "type": "string", "pattern": "^(https?://.+)?$" },
-        "existingSecret": { "type": "string" }
+        "bucket": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "existingSecret": {
+          "type": "string"
+        }
       }
     },
     "webhooks": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "existingSecret": { "$ref": "#/definitions/secretKey" } }
+      "properties": {
+        "existingSecret": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
     },
     "oidc": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "issuer": { "type": "string" },
-        "group": { "type": "string" },
-        "groupsClaim": { "type": "string" },
-        "scopes": { "type": "array", "items": { "type": "string" } },
+        "issuer": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "groupsClaim": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "existingSecret": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "name": { "type": "string" },
-            "clientIdKey": { "type": "string" },
-            "clientSecretKey": { "type": "string" }
+            "name": {
+              "type": "string"
+            },
+            "clientIdKey": {
+              "type": "string"
+            },
+            "clientSecretKey": {
+              "type": "string"
+            }
           }
         }
       }
@@ -60,92 +90,93 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "logs": { "$ref": "#/definitions/age" },
-        "builds": { "$ref": "#/definitions/age" }
+        "logs": {
+          "$ref": "#/definitions/age"
+        },
+        "builds": {
+          "$ref": "#/definitions/age"
+        }
       }
     },
-    "server": {
+    "images": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "resources": { "type": "object" },
-        "extraEnv": { "type": "array", "items": { "type": "object" } },
-        "podAnnotations": { "type": "object" },
-        "nodeSelector": { "type": "object" },
-        "tolerations": { "type": "array" },
-        "affinity": { "type": "object" }
-      }
-    },
-    "podMonitor": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "interval": { "type": "string" },
-        "labels": { "type": "object" }
-      }
-    },
-    "serviceAccount": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": { "annotations": { "type": "object" } }
-    },
-    "service": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
-        "port": { "type": "integer" },
-        "nodePort": { "type": ["integer", "null"] },
-        "annotations": { "type": "object" }
-      }
-    },
-    "ingress": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "className": { "type": "string" },
-        "annotations": { "type": "object" },
-        "tlsSecret": { "type": "string" }
-      }
-    },
-    "httpRoute": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": { "type": "boolean" },
-        "annotations": { "type": "object" },
-        "parentRefs": { "type": "array", "items": { "type": "object" } }
+        "builder": {
+          "$ref": "#/definitions/image"
+        },
+        "evaluator": {
+          "$ref": "#/definitions/image"
+        }
       }
     },
     "workers": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "namespace": { "type": "string" },
-        "createNamespace": { "type": "boolean" },
-        "podSecurity": { "enum": ["baseline", "privileged"] },
-        "maxPods": { "type": "integer", "minimum": 0 },
+        "namespace": {
+          "type": "string"
+        },
+        "createNamespace": {
+          "type": "boolean"
+        },
+        "podSecurity": {
+          "enum": [
+            "baseline",
+            "privileged"
+          ]
+        },
+        "maxPods": {
+          "type": "integer",
+          "minimum": 0
+        },
         "priorityClass": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "create": { "type": "boolean" },
-            "name": { "type": "string" },
-            "value": { "type": "integer" }
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "type": "integer"
+            }
           }
         },
-        "builder": { "$ref": "#/definitions/podLimits" },
-        "evaluator": { "$ref": "#/definitions/podLimits" },
+        "builder": {
+          "$ref": "#/definitions/podLimits"
+        },
+        "evaluator": {
+          "$ref": "#/definitions/podLimits"
+        },
         "networkPolicy": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": { "type": "boolean" },
-            "blocked": { "type": "array", "items": { "type": "string", "pattern": "/" } },
-            "trustedEgress": { "type": "array", "items": { "type": "object" } },
-            "dns": { "type": "array", "items": { "type": "object" } }
+            "enabled": {
+              "type": "boolean"
+            },
+            "blocked": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "/"
+              }
+            },
+            "trustedEgress": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "dns": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
           }
         }
       }
@@ -154,36 +185,89 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "create": { "type": "boolean" },
-        "spec": { "type": "object" }
+        "create": {
+          "type": "boolean"
+        },
+        "spec": {
+          "type": "object"
+        }
       }
-    }
+    },
+    "namespace": true,
+    "defaultPodOptionsStrategy": true,
+    "defaultPodOptions": true,
+    "controllers": true,
+    "serviceAccount": true,
+    "configMaps": true,
+    "configMapsFromFolder": true,
+    "secrets": true,
+    "defaultExternalSecretStoreRef": true,
+    "externalSecrets": true,
+    "secretsFromFolder": true,
+    "ingress": true,
+    "route": true,
+    "listenerSets": true,
+    "service": true,
+    "serviceMonitor": true,
+    "podMonitor": true,
+    "networkpolicies": true,
+    "persistence": true,
+    "rbac": true,
+    "rawResources": true
   },
   "definitions": {
     "image": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "repository": { "type": "string" },
-        "tag": { "type": "string" }
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
       }
     },
     "secretKey": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "key": { "type": "string" }
+        "name": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
       }
     },
-    "age": { "type": "string", "pattern": "^[1-9][0-9]*[hdw]$" },
+    "age": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*[hdw]$"
+    },
     "podLimits": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "resources": { "type": ["object", "null"] },
-        "maxMemory": { "type": ["string", "null"], "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$" },
-        "timeout": { "type": ["string", "null"], "pattern": "^[1-9][0-9]*[mh]$" }
+        "resources": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "maxMemory": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$"
+        },
+        "timeout": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[1-9][0-9]*[mh]$"
+        }
       }
     }
   }

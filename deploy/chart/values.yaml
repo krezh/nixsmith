@@ -1,28 +1,14 @@
+# The first part has the settings of Nixsmith itself. From `defaultPodOptions` on, the values are
+# those of bjw-s's common library, and all of its other values can be used too:
+# https://bjw-s-labs.github.io/helm-charts/docs/
+
 # Where users and git hosts reach Nixsmith, such as https://nixsmith.example.com. Required.
 publicUrl: ""
-
-# More than one keeps the web UI and the cache available when a node fails. Only one of them at a
-# time runs the builds.
-replicas: 1
-
-images:
-  pullPolicy: IfNotPresent
-  # Only for the server. Builders and evaluators need images that can be pulled without a password.
-  pullSecrets: []
-  # Without a tag, the version of the chart is used.
-  server:
-    repository: ghcr.io/krezh/nixsmith-server
-    tag: ""
-  builder:
-    repository: ghcr.io/krezh/nixsmith-builder
-    tag: ""
-  evaluator:
-    repository: ghcr.io/krezh/nixsmith-evaluator
-    tag: ""
 
 # PostgreSQL 18 or newer. Connect directly, or through a pooler in session mode.
 database:
   # A secret with the address, such as postgresql://user:password@host/nixsmith. Required.
+  # Certificates that the address names can be mounted with `persistence`.
   existingSecret:
     name: ""
     key: uri
@@ -62,51 +48,15 @@ history:
   logs: 90d
   builds: 365d
 
-server:
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      memory: 2Gi
-  # More environment variables, as in a container.
-  extraEnv: []
-  podAnnotations: {}
-  nodeSelector: {}
-  tolerations: []
-  affinity: {}
-
-# Metrics for Prometheus are at /metrics on port 8081 of each server. That port is in no service.
-podMonitor:
-  # Needs the Prometheus Operator.
-  enabled: false
-  # Such as 1m. Empty for what Prometheus uses for others.
-  interval: ""
-  # Some installations of Prometheus only look at resources with certain labels.
-  labels: {}
-
-serviceAccount:
-  annotations: {}
-
-service:
-  type: ClusterIP
-  port: 80
-  # Only for the type NodePort.
-  nodePort: null
-  annotations: {}
-
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  # A secret with the certificate, for the host in `publicUrl`.
-  tlsSecret: ""
-
-# For the Gateway API.
-httpRoute:
-  enabled: false
-  annotations: {}
-  parentRefs: []
+# Of the pods that build and evaluate. They have to be images that can be pulled without a
+# password. Without a tag, the version of the chart is used.
+images:
+  builder:
+    repository: ghcr.io/krezh/nixsmith-builder
+    tag: ""
+  evaluator:
+    repository: ghcr.io/krezh/nixsmith-evaluator
+    tag: ""
 
 # The pods that evaluate and build.
 workers:
@@ -184,3 +134,139 @@ builderPolicy:
   # Fields as in the resource. Its seccomp profile, `nixsmith/builder.json`, has to be on every
   # node in the kubelet's seccomp folder.
   spec: {}
+
+# Names, labels and annotations for everything in this chart, such as `fullnameOverride`.
+global: {}
+
+# Only for the pods of the server, as everything below.
+defaultPodOptions:
+  # The server starts the other pods through the Kubernetes API.
+  automountServiceAccountToken: true
+  # The server itself gives requests 20 seconds to end.
+  terminationGracePeriodSeconds: 30
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+
+controllers:
+  server:
+    # More than one keeps the web UI and the cache available when a node fails. Only one of them
+    # at a time runs the builds.
+    replicas: 1
+    strategy: RollingUpdate
+    containers:
+      server:
+        image:
+          repository: ghcr.io/krezh/nixsmith-server
+          tag: "{{ .Chart.AppVersion }}"
+          pullPolicy: IfNotPresent
+        # The settings above become environment variables. More can be added here, by name.
+        env: {}
+        ports:
+          - name: http
+            containerPort: 8080
+          # Metrics for Prometheus are at /metrics. This port is in no service.
+          - name: monitoring
+            containerPort: 8081
+        probes:
+          # Connecting to the database and changing its schema can take a while.
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: monitoring
+              periodSeconds: 2
+              failureThreshold: 150
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /healthz
+                port: monitoring
+              periodSeconds: 20
+              timeoutSeconds: 5
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /readyz
+                port: monitoring
+              periodSeconds: 5
+              timeoutSeconds: 3
+        lifecycle:
+          preStop:
+            # Until every node knows that this pod gets no more requests.
+            sleep:
+              seconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+
+serviceAccount:
+  server: {}
+
+service:
+  server:
+    controller: server
+    ports:
+      http:
+        port: 80
+        targetPort: http
+
+ingress:
+  server:
+    enabled: false
+    # The host is the one in `publicUrl`.
+    hosts:
+      - host: '{{ include "nixsmith.host" . }}'
+        paths:
+          - path: /
+            service:
+              identifier: server
+              port: http
+
+# For the Gateway API. Needs `parentRefs`.
+route:
+  server:
+    enabled: false
+    # The host is the one in `publicUrl`.
+    hostnames:
+      - '{{ include "nixsmith.host" . }}'
+    rules:
+      - backendRefs:
+          - identifier: server
+            port: http
+        # Uploads and followed logs can take long.
+        timeouts:
+          request: 0s
+
+# Needs the Prometheus Operator.
+podMonitor:
+  server:
+    enabled: false
+    podMetricsEndpoints:
+      - port: monitoring
+        path: /metrics

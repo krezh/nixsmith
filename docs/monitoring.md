@@ -8,7 +8,7 @@ Each server has a second port, 8081, for metrics and health checks. It is in no 
 | `/readyz`  | 200 once it knows the caches, and while the database answers         |
 | `/metrics` | Metrics for Prometheus, or 503 while the database does not answer    |
 
-With the Prometheus Operator, turn on `podMonitor.enabled` in the chart. Otherwise let Prometheus read port 8081 of the pods with the label `app.kubernetes.io/name: nixsmith`.
+With the Prometheus Operator, turn on `podMonitor.server.enabled` in the chart. Otherwise let Prometheus read port 8081 of the pods with the label `app.kubernetes.io/name: nixsmith`.
 
 ## Metrics
 

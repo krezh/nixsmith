@@ -1,7 +1,8 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["local>krezh/renovate-config"],
-  ignorePaths: ["deploy/chart/**", "tests/**"],
+  ignorePaths: ["deploy/chart/values.yaml", "tests/**"],
+  postUpdateOptions: ["helmUpdateSubChartArchives"],
   nix: {
     enabled: true,
   },

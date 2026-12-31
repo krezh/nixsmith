@@ -24,7 +24,7 @@ A bucket outside the cluster that nobody can delete by accident may be enough wi
 
 ## Restoring
 
-Restore PostgreSQL, and the bucket if that is lost too, before the server starts. If it is running already, set `replicas: 0` in the values of the chart until both are there.
+Restore PostgreSQL, and the bucket if that is lost too, before the server starts. If it is running already, set `controllers.server.replicas: 0` in the values of the chart until both are there.
 
 Whenever a server starts to run the builds, it first compares the database with the files in the bucket:
 

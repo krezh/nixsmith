@@ -8,6 +8,7 @@ def start_cluster() -> None:
 
     with subtest("PostgreSQL, S3 and Forgejo are ready"):
         services.wait_for_unit("postgresql.target")
+        services.wait_for_unit("pgbouncer.service")
         services.wait_for_open_port(3000)
         services.wait_for_open_port(3900)
         services.succeed(

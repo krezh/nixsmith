@@ -1,0 +1,6 @@
+{{- include "bjw-s.common.loader.init" . -}}
+{{- $container := dict "env" (include "nixsmith.env" . | fromYaml) -}}
+{{- $controller := dict "containers" (dict "server" $container) -}}
+{{- $computed := dict "controllers" (dict "server" $controller) -}}
+{{- $_ := set . "Values" (mustMergeOverwrite $computed .Values) -}}
+{{- include "bjw-s.common.loader.generate" . -}}

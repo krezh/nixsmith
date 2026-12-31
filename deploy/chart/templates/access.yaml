@@ -1,15 +1,3 @@
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: {{ include "nixsmith.name" . }}
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "nixsmith.labels" . | nindent 4 }}
-  {{- with .Values.serviceAccount.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
----
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -42,7 +30,7 @@ roleRef:
   name: {{ include "nixsmith.name" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "nixsmith.name" . }}
+    name: {{ include "nixsmith.serviceAccount" . }}
     namespace: {{ .Release.Namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -77,5 +65,5 @@ roleRef:
   name: {{ include "nixsmith.name" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "nixsmith.name" . }}
+    name: {{ include "nixsmith.serviceAccount" . }}
     namespace: {{ .Release.Namespace }}

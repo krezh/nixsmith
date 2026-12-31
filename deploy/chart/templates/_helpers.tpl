@@ -1,23 +1,20 @@
 {{- define "nixsmith.name" -}}
-{{- if contains .Chart.Name .Release.Name -}}
-{{- .Release.Name | trunc 50 | trimSuffix "-" -}}
-{{- else -}}
-{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 50 | trimSuffix "-" -}}
-{{- end -}}
-{{- end -}}
-
-{{- define "nixsmith.selector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/component: server
+{{- include "bjw-s.common.lib.chart.names.fullname" . | trunc 50 | trimSuffix "-" -}}
 {{- end -}}
 
 {{- define "nixsmith.labels" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
-helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+{{- include "bjw-s.common.lib.metadata.allLabels" . | trim -}}
+{{- end -}}
+
+{{/* Labels that only the server's pods have. */}}
+{{- define "nixsmith.selector" -}}
+{{- $controller := dict "identifier" "server" -}}
+{{- include "bjw-s.common.lib.controller.metadata.selectorLabels" (dict "rootContext" . "controllerObject" $controller) -}}
+{{- end -}}
+
+{{- define "nixsmith.serviceAccount" -}}
+{{- $account := include "bjw-s.common.lib.serviceAccount.getByIdentifier" (dict "rootContext" . "id" "server") | fromYaml -}}
+{{- required "serviceAccount.server is required" $account.name -}}
 {{- end -}}
 
 {{- define "nixsmith.image" -}}

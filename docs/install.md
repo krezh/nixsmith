@@ -23,6 +23,14 @@ Builds run in Nix's sandbox, which needs a few system calls that Kubernetes bloc
 
 If the kubelet's root directory is not `/var/lib/kubelet`, use its `seccomp` folder instead.
 
+Some systems choose the path themselves. Talos has a [document for seccomp profiles](https://docs.siderolabs.com/kubernetes-guides/security/seccomp-profiles), and puts them into the folder `profiles`. With the name `nixsmith-builder.json` there, set this in the chart:
+
+```yaml
+builderPolicy:
+  spec:
+    seccompProfile: profiles/nixsmith-builder.json
+```
+
 ## 2. Add the secrets
 
 Nixsmith only reads these secrets, and never creates or changes one of them. How they get into the namespace is up to you: encrypted in git, from a password manager, or another way.
@@ -97,19 +105,43 @@ spec:
       existingSecret:
         name: nixsmith-oidc
     ingress:
-      enabled: true
-      className: nginx
-      tlsSecret: nixsmith-tls
+      server:
+        enabled: true
+        className: nginx
+        tls:
+          - secretName: nixsmith-tls
+            hosts: [nixsmith.example.com]
 ```
 
 - `crds: CreateReplace` also updates the resource definitions. Helm does not do that by itself.
-- For the Gateway API, use `httpRoute` instead of `ingress`.
+- For the Gateway API, use `route.server` with `enabled: true` and `parentRefs` instead of `ingress`.
 - An ingress controller may limit the size of requests. Uploads to the cache can be several gigabytes, so turn that limit off for this host.
 - Builds may use up to 10 pods, and each up to 16 GiB of memory. Lower `workers.builder.maxMemory` if your nodes are smaller.
 - Pods that build cannot reach private addresses. If your git host or an upstream cache has one, add it to `workers.networkPolicy.trustedEgress`. This is only for trusted builds.
 - If your cluster's DNS pods do not have the label `k8s-app: kube-dns` in `kube-system`, set `workers.networkPolicy.dns`.
 
-[`values.yaml`](../deploy/chart/values.yaml) in the chart explains every setting.
+[`values.yaml`](../deploy/chart/values.yaml) in the chart explains every setting. The server's part of it is made with bjw-s's `common` library, the one behind `app-template`, so everything that works there works here too.
+
+### PostgreSQL with a client certificate
+
+The address of the database can name certificates instead of a password. Mount them into the server's pod:
+
+```yaml
+persistence:
+  certificates:
+    type: secret
+    name: nixsmith-postgres-cert # with tls.crt, tls.key and ca.crt
+    defaultMode: 0600
+    globalMounts:
+      - path: /certificates
+        readOnly: true
+```
+
+The address is then, on one line:
+
+```text
+postgresql://nixsmith@host/nixsmith?sslmode=verify-full&sslcert=/certificates/tls.crt&sslkey=/certificates/tls.key&sslrootcert=/certificates/ca.crt
+```
 
 ## 4. Add a git host, a cache and a repo
 

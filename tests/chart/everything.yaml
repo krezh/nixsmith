@@ -1,9 +1,6 @@
 publicUrl: https://nixsmith.example.com:8443/
-replicas: 2
 images:
-  pullSecrets:
-    - name: registry
-  server:
+  builder:
     tag: 1.2.3
 database:
   existingSecret:
@@ -22,43 +19,6 @@ oidc:
   scopes: [openid, groups]
   existingSecret:
     name: oidc
-server:
-  extraEnv:
-    - name: RUST_BACKTRACE
-      value: "1"
-  podAnnotations:
-    example.com/a: b
-  nodeSelector:
-    kubernetes.io/arch: amd64
-  tolerations:
-    - operator: Exists
-  affinity:
-    nodeAffinity: {}
-podMonitor:
-  enabled: true
-  interval: 1m
-  labels:
-    release: prometheus
-serviceAccount:
-  annotations:
-    example.com/a: b
-service:
-  type: NodePort
-  nodePort: 30080
-  annotations:
-    example.com/a: b
-ingress:
-  enabled: true
-  className: public
-  tlsSecret: certificate
-  annotations:
-    example.com/a: b
-httpRoute:
-  enabled: true
-  annotations:
-    example.com/a: b
-  parentRefs:
-    - name: public
 workers:
   namespace: builds
   podSecurity: privileged
@@ -76,3 +36,57 @@ workers:
 builderPolicy:
   spec:
     seccompProfile: Unconfined
+defaultPodOptions:
+  imagePullSecrets:
+    - name: registry
+  annotations:
+    example.com/a: b
+  nodeSelector:
+    kubernetes.io/arch: amd64
+  tolerations:
+    - operator: Exists
+  affinity:
+    nodeAffinity: {}
+controllers:
+  server:
+    replicas: 2
+    containers:
+      server:
+        image:
+          tag: 1.2.3
+        env:
+          RUST_BACKTRACE: "1"
+          MAX_PODS: "3"
+serviceAccount:
+  server:
+    annotations:
+      example.com/a: b
+service:
+  server:
+    type: NodePort
+    annotations:
+      example.com/a: b
+    ports:
+      http:
+        nodePort: 30080
+ingress:
+  server:
+    enabled: true
+    className: public
+    annotations:
+      example.com/a: b
+    tls:
+      - secretName: certificate
+        hosts: [nixsmith.example.com]
+route:
+  server:
+    enabled: true
+    annotations:
+      example.com/a: b
+    parentRefs:
+      - name: public
+podMonitor:
+  server:
+    enabled: true
+    labels:
+      release: prometheus

@@ -18,9 +18,19 @@ VALUES = {
         "group": "ci",
         "existingSecret": {"name": "oidc"},
     },
-    "service": {"type": "NodePort", "nodePort": 8080},
-    # Some tests stop its process for a moment.
-    "server": {"nodeSelector": {"kubernetes.io/hostname": "control"}},
+    "service": {"server": {"type": "NodePort", "ports": {"http": {"nodePort": 8080}}}},
+    "defaultPodOptions": {
+        # Some tests stop its process for a moment.
+        "nodeSelector": {"kubernetes.io/hostname": "control"},
+    },
+    "persistence": {
+        "certificates": {
+            "type": "secret",
+            "name": "database-certificates",
+            "defaultMode": 0o600,
+            "globalMounts": [{"path": "/certificates", "readOnly": True}],
+        }
+    },
     "workers": {
         "namespace": "nixsmith-pods",
         # The machines are small.
@@ -74,7 +84,7 @@ def server_log() -> str:
 def monitoring_address() -> str:
     """Only the address of the pod has this port."""
     pod_ip = control.succeed(
-        "kubectl -n nixsmith get pods -l app.kubernetes.io/component=server"
+        "kubectl -n nixsmith get pods -l app.kubernetes.io/controller=server"
         " -o jsonpath='{.items[0].status.podIP}'"
     )
     return f"{pod_ip}:8081"
@@ -138,7 +148,20 @@ with subtest("Forgejo knows Nixsmith and has a group for it"):
 
 with subtest("The chart installs Nixsmith under the strictest Pod Security Standard"):
     create_namespace()
-    save_secret("database", {"uri": DATABASE_URL})
+    # Through the pooler, which takes a client certificate instead of a password.
+    files = {"tls.crt": "client.crt", "tls.key": "client.key", "ca.crt": "ca.crt"}
+    certificates = {
+        key: services.succeed(f"cat /etc/certificates/{file}") for key, file in files.items()
+    }
+    save_secret("database-certificates", certificates)
+    save_secret(
+        "database",
+        {
+            "uri": f"postgresql://nixsmith@{SERVICES_IP}:6432/nixsmith?sslmode=verify-full"
+            "&sslcert=/certificates/tls.crt&sslkey=/certificates/tls.key"
+            "&sslrootcert=/certificates/ca.crt"
+        },
+    )
     save_secret("s3", {"AWS_ACCESS_KEY_ID": S3_KEY_ID, "AWS_SECRET_ACCESS_KEY": S3_KEY})
     save_secret("webhooks", {"key": "k" * 32})
     client = {"client-id": OIDC_CLIENT["client_id"], "client-secret": OIDC_CLIENT["client_secret"]}
