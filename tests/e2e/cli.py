@@ -63,21 +63,22 @@ with subtest("The command line program follows a log, and cancels the build"):
         "endless",
     )
     endless = json.loads(cli("start test-flake endless --json"))["id"]
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ -n $(psql {DATABASE_URL} -Atc 'SELECT 1 FROM build_steps WHERE build_id = {endless}') ]]",
-        timeout=60,
     )
     services.succeed(
         f"(nixsmith log {endless} endless --follow; echo ended $?) > /tmp/cli-log 2>&1 &"
     )
-    services.wait_until_succeeds("grep '^first line' /tmp/cli-log", timeout=60)
+    wait_until(services, "grep '^first line' /tmp/cli-log")
     services.fail("grep ended /tmp/cli-log")
     wait_for_status(commit, "pending", "Building 1 output")
     cli(f"cancel {endless}")
     reason = query(f"SELECT reason FROM builds WHERE id = {endless}")
     t.assertRegex(reason, "^Cancelled by ")
     wait_for_status(commit, "error", reason)
-    services.wait_until_succeeds("grep 'ended 0' /tmp/cli-log", timeout=30)
+    wait_until(services, "grep ended /tmp/cli-log")
+    services.succeed("grep 'ended 0' /tmp/cli-log")
     # Waiting for something that did not succeed is a failure for scripts.
     t.assertIn("Cancelled", cli(f"show {endless} --wait", 1))
     # Also if nobody reads the result.

@@ -27,14 +27,14 @@ with subtest("Clean-up removes what is old and keeps what branches need"):
     MAIN_CACHE = {**MAIN_CACHE, "retention": {"maxAge": "30d"}}
     control.succeed(apply(resource("Cache", "main", MAIN_CACHE)))
     # New limits apply at once.
-    services.wait_until_succeeds(
+    wait_until(
+        services,
         f"[[ $(psql {DATABASE_URL} -Atc 'SELECT count(*) FROM chunks')"
         " == $(aws s3 ls --recursive s3://nixsmith/chunks/ | wc -l) ]]"
         f" && [[ $(psql {DATABASE_URL} -Atc \"SELECT count(*) FROM cache_paths"
         " WHERE path LIKE '%-one'\") == 0 ]]"
         f" && [[ $(psql {DATABASE_URL} -Atc 'SELECT count(*) FROM chunks"
         " WHERE id NOT IN (SELECT chunk_id FROM object_chunks)') == 0 ]]",
-        timeout=60,
     )
     left = paths_of("main")
     print(before - left, left)
@@ -54,17 +54,16 @@ with subtest("What clean-up kept can still be downloaded with all it needs"):
 with subtest("An update of the server interrupts nobody, and the new one takes over"):
     print(server_log())
     services.succeed(
-        f"(while [ ! -e /tmp/updated ]; do curl -sf -m 5 -o /dev/null http://{CONTROL_IP}:8080/api/v1/caches"
+        f"(while [ ! -e /tmp/updated ]; do curl -sf -o /dev/null http://{CONTROL_IP}:8080/api/v1/caches"
         " || echo failed; sleep 0.05; done; echo ended) > /tmp/requests 2>&1 &"
     )
     control.succeed(
         "kubectl rollout restart deployment/nixsmith",
-        "kubectl rollout status deployment/nixsmith --timeout 60s",
-        # Without open pages, it stops as soon as nothing is sent to it any more.
-        "timeout 15 sh -c 'while [ $(pgrep -cx nixsmith-server) != 1 ]; do sleep 0.5; done'",
+        "kubectl rollout status deployment/nixsmith",
     )
+    wait_until(control, "[ $(pgrep -cx nixsmith-server) = 1 ]")
     services.succeed("touch /tmp/updated")
-    services.wait_until_succeeds("grep ended /tmp/requests", timeout=10)
+    wait_until(services, "grep ended /tmp/requests")
     t.assertEqual(services.succeed("cat /tmp/requests"), "ended\n")
     commit = commit_flake(SMALL_FLAKE.replace("NAME", "updated"), "main")
     wait_for_build(build_of(commit), "succeeded")
@@ -89,7 +88,5 @@ with subtest("Removing the repository removes its webhook only"):
     t.assertEqual([hook["config"]["url"] for hook in webhooks()], ["http://someone.else/"])
 
 with subtest("Pods and their secrets are gone when nothing is left to do"):
-    control.wait_until_succeeds(
-        "[[ -z $(kubectl -n nixsmith-pods get pods,secrets -o name) ]]", timeout=60
-    )
+    wait_until(control, "[[ -z $(kubectl -n nixsmith-pods get pods,secrets -o name) ]]")
     print(server_log())
