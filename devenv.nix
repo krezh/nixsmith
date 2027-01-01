@@ -64,7 +64,10 @@ in
       XDG_RUNTIME_DIR=$machines nix run "path:$DEVENV_ROOT#cluster" -- --output_directory "$DEVENV_STATE/cluster"
     '';
     e2e.exec = ''
-      exec nix build --no-link -L "path:$DEVENV_ROOT#checks.x86_64-linux.e2e"
+      [[ $# -gt 0 ]] || set -- builds cache memory
+      for part; do
+        nix build --no-link -L "path:$DEVENV_ROOT#checks.x86_64-linux.e2e-$part" || exit
+      done
     '';
   };
 

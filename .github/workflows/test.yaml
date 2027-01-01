@@ -154,8 +154,8 @@ jobs:
           part: checks.x86_64-linux.publish
           parts: "{chart,image-*}"
 
-  e2e:
-    name: e2e
+  e2e-builds:
+    name: e2e-builds
     needs:
       - chart
       - cli
@@ -168,7 +168,41 @@ jobs:
     steps:
       - uses: $/.github/actions/nix-build
         with:
-          part: checks.x86_64-linux.e2e
+          part: checks.x86_64-linux.e2e-builds
+          parts: "{chart,cli,image-*}"
+
+  e2e-cache:
+    name: e2e-cache
+    needs:
+      - chart
+      - cli
+      - image-server
+      - image-builder
+      - image-evaluator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.e2e-cache
+          parts: "{chart,cli,image-*}"
+
+  e2e-memory:
+    name: e2e-memory
+    needs:
+      - chart
+      - cli
+      - image-server
+      - image-builder
+      - image-evaluator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/nix-build
+        with:
+          part: checks.x86_64-linux.e2e-memory
           parts: "{chart,cli,image-*}"
 
   success:
@@ -185,7 +219,9 @@ jobs:
       - postgresql-18
       - postgresql-19
       - publish
-      - e2e
+      - e2e-builds
+      - e2e-cache
+      - e2e-memory
     if: always()
     runs-on: ubuntu-latest
     permissions: {}

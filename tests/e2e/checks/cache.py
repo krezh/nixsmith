@@ -1,20 +1,11 @@
-CACHE = f"http://{CONTROL_IP}:8080/cache/system"
-CACHE_SPEC = {
-    "readersSecretRef": {"name": "system-readers"},
-    "pushersSecretRef": {"name": "system-pushers"},
-    "signingKeySecretRef": {"name": "system-signing"},
-    "upstreams": [],
-}
-
-
 def public_keys() -> str:
     return control.succeed("kubectl get cache system -o jsonpath='{.status.publicKeys[*]}'")
 
 
-def fetch(target: str, public_key: str) -> str:
+def fetch(target: str, public_key: str, path: str) -> str:
     return (
         f"{NIX} copy --option trusted-public-keys '{public_key}' --option netrc-file /tmp/netrc"
-        f" --option narinfo-cache-positive-ttl 0 --from {CACHE} --to {target} {SYSTEM} 2>&1"
+        f" --option narinfo-cache-positive-ttl 0 --from {CACHE} --to {target} {path} 2>&1"
     )
 
 
@@ -46,7 +37,6 @@ with subtest("The cache is ready with the keys of the admin"):
 
 with subtest("A NixOS system can be uploaded"):
     push = f"push system {SYSTEM} --json 2> /dev/null"
-    login = f"NIXSMITH_SERVER=http://{CONTROL_IP}:8080 NIXSMITH_TOKEN=push-token"
     uploaded = json.loads(services.succeed(f"{login} nixsmith {push}"))
     t.assertEqual(uploaded["uploaded"], uploaded["paths"])
     # The second time, everything is there.
@@ -55,6 +45,8 @@ with subtest("A NixOS system can be uploaded"):
 
 with subtest("The stored sizes and references match what Nix reports"):
     requisites = services.succeed(f"nix-store --query --requisites {SYSTEM}").split()
+    # It needs nothing else, so it is quick to download.
+    small = requisites[0]
     sizes = services.succeed(f"nix-store --query --size {' '.join(requisites)}").split()
     references = services.succeed(
         f"for path in {' '.join(requisites)}; do nix-store --query --references $path | tr '\\n' ' '; echo; done"
@@ -80,19 +72,19 @@ with subtest("The private cache refuses anonymous reads"):
     status = worker.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {CACHE}/nix-cache-info")
     t.assertEqual(status, "401")
     worker.succeed("touch /tmp/netrc")
-    worker.fail(fetch("/tmp/anonymous", first_key))
+    worker.fail(fetch("/tmp/anonymous", first_key, SYSTEM))
 
 with subtest("Nix refuses the cache's paths without the right key"):
     worker.succeed(f"echo 'machine {CONTROL_IP} login any password read-password' > /tmp/netrc")
     other_key = worker.succeed(
         f"{NIX} key generate-secret --key-name nixsmith-system-1 | {NIX} key convert-secret-to-public"
     )
-    output = worker.fail(fetch("/tmp/wrong-key", other_key))
+    output = worker.fail(fetch("/tmp/wrong-key", other_key, SYSTEM))
     print(output)
     t.assertIn("signature", output)
 
 with subtest("Plain nix copy fetches the system with signatures checked"):
-    worker.succeed(fetch("/tmp/system", first_key))
+    worker.succeed(fetch("/tmp/system", first_key, SYSTEM))
     worker.succeed(
         f"{NIX} store verify --store /tmp/system --recursive --sigs-needed 1"
         f" --option trusted-public-keys '{first_key}' {SYSTEM}"
@@ -111,4 +103,4 @@ with subtest("During a rotation both the old and the new key work, without a res
         control, "kubectl get cache system -o jsonpath='{.status.publicKeys[1]}' | grep system-2"
     )
     t.assertEqual(public_keys().split(), keys)
-    worker.succeed(fetch("/tmp/old", keys[0]), fetch("/tmp/new", keys[1]))
+    worker.succeed(fetch("/tmp/old", keys[0], small), fetch("/tmp/new", keys[1], small))

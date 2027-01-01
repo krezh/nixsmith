@@ -5,7 +5,7 @@ Kubernetes-native CI for Nix, with a distributed builder and a cache.
 ## Commands
 
 - `devenv test` runs formatting, lints and all tests, and starts the PostgreSQL they need. For `cargo test` by hand, run `devenv up` first.
-- `e2e` runs the end-to-end tests in `tests/e2e`, in virtual machines. Needs KVM.
+- `e2e` runs the end-to-end tests in `tests/e2e`, in virtual machines. Needs KVM. `e2e cache` runs only one part: `builds`, `cache` or `memory`. Each part needs 8 GB of memory.
 - `cluster` starts the same machines to work with by hand: two Kubernetes nodes, PostgreSQL, S3 and Forgejo. Ctrl-C removes them.
 - `nix flake check path:.` runs everything with Nix, including the end-to-end tests.
 - `cargo run -p nixsmith-eval --example evaluate -- path:tests/e2e/flake` evaluates a flake the way a pod does. Needs Nix. Lix does not work yet.
