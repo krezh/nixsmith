@@ -67,7 +67,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: server-image
-          uses: "{web,programs}"
+          parts: "{web,programs}"
           artifact: image-server
 
   image-builder:
@@ -81,7 +81,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: builder-image
-          uses: "programs"
+          parts: "programs"
           artifact: image-builder
 
   image-evaluator:
@@ -95,7 +95,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: evaluator-image
-          uses: "programs"
+          parts: "programs"
           artifact: image-evaluator
 
   push-server:
