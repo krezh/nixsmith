@@ -1,3 +1,5 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -23,9 +25,29 @@ static FREE: Semaphore = Semaphore::const_new(6);
 pub struct Browser {
     pub server: Server,
     pub client: Client,
+    /// Where the driver listens.
+    driver_address: String,
+    session: String,
     _permit: SemaphorePermit<'static>,
     /// Ends when it is dropped.
     _driver: Child,
+}
+
+/// Without this, the browser of a test that fails would stay open after its driver ended.
+impl Drop for Browser {
+    fn drop(&mut self) {
+        let Ok(mut driver) = TcpStream::connect(&self.driver_address) else {
+            return;
+        };
+        let request = format!(
+            "DELETE /session/{} HTTP/1.1\r\nHost: {}\r\n\r\n",
+            self.session, self.driver_address
+        );
+        // The answer comes when the browser is closed. The driver leaves the connection open.
+        if driver.write_all(request.as_bytes()).is_ok() {
+            let _ = driver.read(&mut [0]);
+        }
+    }
 }
 
 /// Its port is in what it prints. Nothing if it stopped before that.
@@ -67,14 +89,18 @@ impl Browser {
         });
         let mut capabilities = Capabilities::new();
         capabilities.insert("goog:chromeOptions".into(), options);
+        let driver_address = format!("127.0.0.1:{port}");
         let client = ClientBuilder::new(HttpConnector::new())
             .capabilities(capabilities)
-            .connect(&format!("http://127.0.0.1:{port}"))
+            .connect(&format!("http://{driver_address}"))
             .await
             .unwrap();
+        let session = client.session_id().await.unwrap().unwrap();
         let browser = Self {
             server,
             client,
+            driver_address,
+            session,
             _permit: permit,
             _driver: driver,
         };
@@ -192,6 +218,6 @@ impl Browser {
 
     /// Ends the session, which ends the browser too.
     pub async fn close(self) {
-        self.client.close().await.unwrap();
+        self.client.clone().close().await.unwrap();
     }
 }
