@@ -2,8 +2,8 @@ apiVersion: v2
 name: nixsmith
 description: Kubernetes-native CI, builder and cache for Nix
 type: application
-version: 0.3.0
-appVersion: 0.3.0
+version: 0.3.1
+appVersion: 0.3.1
 home: https://github.com/krezh/nixsmith
 sources:
   - https://github.com/krezh/nixsmith
