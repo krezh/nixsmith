@@ -46,18 +46,28 @@ impl Database {
         .fetch_all(&mut *transaction)
         .await?;
         // The others were needed since then, so what they need has to stay too.
-        query(
+        let old: Vec<i64> = query_scalar(
             "WITH RECURSIVE needed (id) AS (
                  SELECT id FROM unnest($1::bigint[]) AS id WHERE id <> ALL ($2)
                  UNION
                  SELECT input_id FROM derivation_inputs JOIN needed ON derivation_id = needed.id)
-             DELETE FROM derivations WHERE id = ANY ($2) AND NOT EXISTS (
-                 SELECT 1 FROM needed WHERE needed.id = derivations.id)",
+             SELECT id FROM unnest($2::bigint[]) AS locked (id) WHERE NOT EXISTS (
+                 SELECT 1 FROM needed WHERE needed.id = locked.id)",
         )
         .bind(&unneeded)
         .bind(&locked)
-        .execute(&mut *transaction)
+        .fetch_all(&mut *transaction)
         .await?;
+        // PostgreSQL checks each deleted row by itself, and refuses an input if the derivation that
+        // needs it comes later in the same statement.
+        query("DELETE FROM derivation_inputs WHERE derivation_id = ANY ($1)")
+            .bind(&old)
+            .execute(&mut *transaction)
+            .await?;
+        query("DELETE FROM derivations WHERE id = ANY ($1)")
+            .bind(&old)
+            .execute(&mut *transaction)
+            .await?;
         transaction.commit().await
     }
 }

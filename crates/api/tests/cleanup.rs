@@ -590,6 +590,30 @@ async fn old_logs_go_before_their_builds(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn recipes_that_need_each_other_go_together(pool: PgPool) {
+    let site = Site::new(pool).await;
+    let server = &site.server;
+    let before = count(server, "derivations").await;
+    // Each needs the one before it, or the one after it.
+    for (letter, other) in [("5", "a.id - 1"), ("6", "a.id + 1")] {
+        let statement = format!(
+            "INSERT INTO derivations (path, name, system)
+             SELECT repeat('{letter}', 32) || '-old' || i || '.drv', 'old' || i, 'x86_64-linux'
+             FROM generate_series(1, 100) AS i ORDER BY i;
+             INSERT INTO derivation_inputs (derivation_id, input_id, outputs)
+             SELECT a.id, b.id, '{{out}}' FROM derivations a JOIN derivations b ON b.id = {other}
+             WHERE starts_with(a.path::text, repeat('{letter}', 32))
+                 AND starts_with(b.path::text, repeat('{letter}', 32))"
+        );
+        sql(server, &statement).await;
+    }
+    assert!(count(server, "derivation_inputs").await >= 198);
+    wait_long(server).await;
+    clean(server, &[]).await;
+    assert_eq!(count(server, "derivations").await, before);
+}
+
+#[sqlx::test(migrations = false)]
 async fn while_a_flake_is_evaluated_only_what_it_needs_stays(pool: PgPool) {
     let site = Site::new(pool).await;
     let server = &site.server;
