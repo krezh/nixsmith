@@ -14,6 +14,8 @@ fn times_are_short() {
         "1 d 3 h",
     ];
     assert_eq!(durations, expected);
+    let running = [38, 72, 3600].map(stopwatch);
+    assert_eq!(running, ["38 s", "1 min 12 s", "1 h"]);
     let times = [-5, 59, 40 * 60, 3 * 3600, 100_000, 3 * 86_400].map(ago);
     let expected = [
         "just now",

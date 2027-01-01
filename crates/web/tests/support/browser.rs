@@ -103,10 +103,14 @@ impl Browser {
         self.click_on(Locator::XPath(&path)).await;
     }
 
-    /// Tries until it works, because the page may still be loading.
+    /// Tries until it works, because the page may still be loading. What moves is not clicked,
+    /// because the click could land next to it.
     async fn click_on(&self, what: Locator<'_>) {
+        let is_still = "document.getAnimations()
+            .every(a => a.effect.getComputedTiming().endTime === Infinity)";
         let end = Instant::now() + LONGEST;
         loop {
+            self.becomes_true(is_still).await;
             let clicked = match self.client.find(what).await {
                 Ok(found) => found.click().await,
                 Err(error) => Err(error),
@@ -157,7 +161,9 @@ impl Browser {
     pub async fn becomes_true(&self, script: &str) {
         let end = Instant::now() + LONGEST;
         while self.run(&format!("return {script}")).await != json!(true) {
-            assert!(Instant::now() < end, "never true: {script}");
+            if Instant::now() >= end {
+                panic!("never true: {script}, in:\n{}", self.text().await);
+            }
             sleep(Duration::from_millis(50)).await;
         }
     }

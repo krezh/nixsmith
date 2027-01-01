@@ -25,7 +25,7 @@ fn use_build() -> (Memo<i64>, Loaded<BuildDetails>) {
     )
 }
 
-/// What reading the flake printed.
+/// What the evaluation of the flake printed.
 #[component]
 pub fn EvaluationLog() -> impl IntoView {
     set_title(|| "Evaluation".into());
@@ -35,7 +35,7 @@ pub fn EvaluationLog() -> impl IntoView {
         let details = build.get()?.ok()?;
         let (look, what) = match details.build.state {
             BuildState::Queued => (Look::Waiting, "Waiting for a free pod"),
-            BuildState::Evaluating => (Look::Running, "Reading the flake"),
+            BuildState::Evaluating => (Look::Running, "Evaluating the flake"),
             BuildState::Failed if details.outputs.is_empty() => (Look::Bad, "Failed"),
             _ => (Look::Done, "Evaluated"),
         };

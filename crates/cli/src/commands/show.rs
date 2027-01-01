@@ -33,7 +33,7 @@ pub async fn read(access: &Access, build: i64) -> Result<BuildDetails, Problem> 
 pub fn describe(details: &BuildDetails, server: &str, now: i64) -> String {
     let build = &details.build;
     let mut text = safe_text(&format!(
-        "{}\n{} {}{}{}\n{server}/builds/{}\n",
+        "{}\n{} {}{}. {}\n{server}/builds/{}\n",
         words::title(build),
         build.repo,
         words::short_commit(build),

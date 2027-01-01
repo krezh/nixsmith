@@ -1,0 +1,155 @@
+/* The builds of a repo, by day. */
+.day h2 {
+  margin: 30px 0 12px;
+}
+.day:first-of-type h2 {
+  margin-top: 0;
+}
+.log li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 64px;
+  gap: 0 20px;
+  padding: 14px 24px 14px 92px;
+  background: var(--plate);
+  box-shadow: 0 0 0 1px var(--line);
+  margin-bottom: 1px;
+}
+.log li:hover {
+  background: var(--face);
+}
+.rail {
+  --r: var(--dim);
+  position: absolute;
+  left: 20px;
+  top: 0;
+  bottom: -1px;
+  width: 60px;
+  z-index: 1;
+}
+.done>.rail {
+  --r: var(--good);
+}
+.bad>.rail {
+  --r: var(--fail);
+}
+.run>.rail {
+  --r: var(--blue);
+}
+.rail::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 26px;
+  bottom: -26px;
+  width: 8px;
+  background: var(--r);
+}
+.log li:last-child .rail::before {
+  display: none;
+}
+.rail .stop {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  z-index: 1;
+  border-color: var(--r);
+  background: var(--plate);
+}
+.done>.rail .stop,
+.bad>.rail .stop {
+  background: var(--r);
+}
+.run>.rail .stop {
+  background: #fff;
+  animation: breathe 1.4s ease-in-out infinite;
+}
+.rail svg {
+  position: absolute;
+  left: 14px;
+  top: 26px;
+  width: 44px;
+  height: 34px;
+  overflow: visible;
+}
+.rail path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.rail circle {
+  fill: var(--plate);
+  stroke: var(--dim);
+  stroke-width: 4;
+}
+.t {
+  font-weight: 700;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.t i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--soft);
+}
+a.t:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.log .t {
+  grid-area: 1/1;
+}
+.log .m {
+  grid-column: 1;
+  color: var(--soft);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.m b {
+  font-weight: 600;
+  color: var(--c, var(--soft));
+}
+.off .m b,
+.wait .m b {
+  color: var(--soft);
+}
+.m>span {
+  margin-right: 16px;
+}
+.m>.from {
+  display: inline-block;
+  margin-right: 0;
+}
+.num {
+  grid-area: 1/3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.num.length {
+  grid-column: 2;
+  color: var(--soft);
+  font-weight: 400;
+}
+.log .more {
+  grid-area: 1/1;
+  justify-self: start;
+  min-height: 28px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--soft);
+  cursor: pointer;
+  text-align: left;
+}
+.log .more:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.btn.more {
+  margin-top: 24px;
+}

@@ -37,6 +37,14 @@ pub struct LogId {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LogKey(pub(crate) String);
 
+/// A log that is being written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningLog {
+    /// Nothing for the log of an evaluation.
+    pub derivation: Option<String>,
+    pub id: LogId,
+}
+
 /// The newest log of a derivation or evaluation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoundLog {
@@ -170,6 +178,52 @@ impl Database {
             }),
             is_running,
         }))
+    }
+
+    /// The logs of everything that is being done for a build now.
+    pub async fn running_logs(&self, build: i64) -> Result<Vec<RunningLog>, sqlx::Error> {
+        let rows: Vec<(Option<String>, Uuid, Option<i64>)> = query_as(
+            "SELECT path::text, attempts.id, step.derivation_id
+             FROM build_steps
+             JOIN step_derivations AS step USING (step_id)
+             JOIN build_derivations USING (build_id, derivation_id)
+             JOIN derivations ON derivations.id = step.derivation_id
+             JOIN attempts ON attempts.step_id = step.step_id AND attempts.finished_at IS NULL
+             WHERE build_id = $1 AND step.state = 'building'
+             UNION ALL SELECT NULL, attempts.id, NULL
+             FROM builds JOIN attempts ON evaluated_build_id = builds.id
+             WHERE builds.id = $1 AND builds.state IN ('queued', 'evaluating')
+                 AND attempts.finished_at IS NULL",
+        )
+        .bind(build)
+        .fetch_all(self.pool())
+        .await?;
+        let logs = rows.into_iter().map(|(path, attempt, id)| RunningLog {
+            derivation: path,
+            id: LogId {
+                attempt,
+                derivation: id.map(DerivationId),
+            },
+        });
+        Ok(logs.collect())
+    }
+
+    /// Where a line starts that has at least this many bytes after it. 0 for a shorter log, and for
+    /// one that is in S3.
+    pub async fn log_end(&self, id: &LogId, bytes: u64) -> Result<u64, sqlx::Error> {
+        let mut connection = self.pool().acquire().await?;
+        let before = end(&mut connection, id).await?.saturating_sub(bytes);
+        let start: Option<i64> = query_scalar(of_log!(
+            id,
+            "SELECT max(position) FROM log_chunks WHERE",
+            "AND position <= $3"
+        ))
+        .bind(id.attempt)
+        .bind(id.derivation.map(|id| id.0))
+        .bind(before.cast_signed())
+        .fetch_one(&mut *connection)
+        .await?;
+        Ok(start.unwrap_or_default().unsigned_abs())
     }
 
     /// The next piece of a log that is not in S3 yet, from this byte on. Empty if there is none.

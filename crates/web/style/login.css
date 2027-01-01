@@ -4,7 +4,7 @@
   min-height: max(560px, 100vh);
 }
 .login .l {
-  background: #0a5cff;
+  background: var(--blue);
   position: relative;
   overflow: hidden;
   min-height: 200px;

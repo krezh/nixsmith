@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures::stream;
-use nixsmith_core::views::{BuildPage, BuildState, StartBuild};
+use nixsmith_core::views::{BuildPage, BuildState, StartBuild, StepLines};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::net::TcpListener;
@@ -55,6 +55,7 @@ impl Server {
             .route("/builds/{id}/events", get(build_live))
             .route("/builds/{id}/derivations", get(derivations))
             .route("/builds/{id}/derivations/events", get(derivations_live))
+            .route("/builds/{id}/logs/events", get(running_logs))
             .route("/builds/{id}/logs/{name}", get(log))
             .route("/builds/{id}/{action}", post(act));
         let router = Router::new()
@@ -231,6 +232,41 @@ async fn log(
             if log.is_over {
                 let event = Event::default().event("end").data("{}");
                 return Some((Ok(event), (world, name, sent, true)));
+            }
+            world.changed().await.ok()?;
+        }
+    });
+    Sse::new(events).into_response()
+}
+
+/// The logs that are not over yet, and the rest of those that end while someone looks.
+async fn running_logs(State(server): State<Server>) -> Response {
+    server.ask("follow the build".into());
+    let over = {
+        let world = server.world.borrow();
+        let logs = world.logs.iter().filter(|(_, log)| log.is_over);
+        logs.map(|(name, log)| (name.clone(), log.parts.len()))
+            .collect::<HashMap<String, usize>>()
+    };
+    let start = (server.world.subscribe(), over);
+    let events = stream::unfold(start, |(mut world, mut sent)| async move {
+        loop {
+            let next = world
+                .borrow_and_update()
+                .logs
+                .iter()
+                .find_map(|(name, log)| {
+                    let part = log.parts.get(sent.get(name).copied().unwrap_or(0))?;
+                    Some(StepLines {
+                        log: name.clone(),
+                        text: part.text.clone(),
+                        is_start: part.is_start,
+                    })
+                });
+            if let Some(lines) = next {
+                *sent.entry(lines.log.clone()).or_default() += 1;
+                let event = Event::default().event("lines").json_data(lines).unwrap();
+                return Some((Ok::<_, Infallible>(event), (world, sent)));
             }
             world.changed().await.ok()?;
         }

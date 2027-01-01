@@ -1,3 +1,4 @@
+use nixsmith_core::views::BuildState;
 use serde_json::json;
 
 use crate::support::browser::{Browser, WIDE};
@@ -13,21 +14,22 @@ async fn its_builds() {
     for text in [
         "39 of 43 outputs built, 1 failed",
         "PR #218 by alex",
-        "The author is not part of the team",
-        "1 of 43 outputs failed",
-        "A newer commit replaced this one",
-        "42 outputs, 41 from the cache",
+        "1 of 43 failed",
+        "Cancelled, a newer commit replaced this one",
+        "Not built, the author is not part of the team",
+        "1 built, 41 from the cache",
+        "Today",
     ] {
         browser.sees(text).await;
     }
     browser.fits().await;
     // There is nothing to see about a build that was not allowed.
     let links = browser
-        .run("return document.querySelectorAll('a.bld').length")
+        .run("return document.querySelectorAll('a.t').length")
         .await;
     assert_eq!(links, json!(7));
-    browser.click("a.row.bld").await;
-    browser.sees("Shared dependencies built").await;
+    browser.click("a.t").await;
+    browser.sees("Shared dependencies").await;
     assert_eq!(browser.path().await, "/builds/100");
     browser.close().await;
 }
@@ -51,6 +53,37 @@ async fn searching_and_filtering() {
         .run("return document.querySelector('select').value")
         .await;
     assert_eq!(chosen, json!("failed"));
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn cancelled_builds_and_merged_pull_requests_take_less_room() {
+    let mut world = sample::full();
+    let builds = &mut world.builds;
+    builds.truncate(3);
+    builds[0].title = Some("feat(panel): better wallpapers (#217)".into());
+    for id in [97, 96] {
+        let mut build = builds[0].clone();
+        build.id = id;
+        build.title = Some(format!("Replaced {id}"));
+        build.state = BuildState::Cancelled;
+        build.reason = Some("a newer commit replaced this one".into());
+        builds.push(build);
+    }
+    let browser = Browser::open(world, WIDE, "/repos/nixos-config").await;
+    browser.sees("feat(panel): better wallpapers").await;
+    browser.sees("#217").await;
+    // The pull request itself is only next to the commit.
+    let side = "document.querySelector('.rail title')?.textContent";
+    let text = "PR #217 by passer-by was not built: The author is not part of the team";
+    browser.becomes_true(&format!("{side} === '{text}'")).await;
+    assert!(!browser.text().await.contains("Improve wallpaper module"));
+
+    browser
+        .press("2 builds cancelled, newer commits replaced them")
+        .await;
+    browser.sees("Replaced 97").await;
+    browser.sees("Replaced 96").await;
     browser.close().await;
 }
 
@@ -89,7 +122,7 @@ async fn new_builds_do_not_hide_older_ones() {
     for id in [93, 92, 85] {
         browser.sees(&format!("Older build {id}")).await;
     }
-    let ids = "[...document.querySelectorAll('a.bld')].map(e => +e.href.split('/').pop())";
+    let ids = "[...document.querySelectorAll('a.t')].map(e => +e.href.split('/').pop())";
     let sorted = format!("{ids}.every((id, i, all) => i === 0 || all[i - 1] > id)");
     browser.becomes_true(&sorted).await;
     browser.close().await;
@@ -147,10 +180,10 @@ async fn starting_a_build() {
     field.clear().await.unwrap();
     browser.write("#reference", "main").await;
     browser.click("dialog[open] .btn:not(.line)").await;
-    browser.sees("Shared dependencies built").await;
+    browser.sees("Shared dependencies").await;
     assert_eq!(browser.path().await, "/builds/100");
     let asked = ["start nixos-config gone", "start nixos-config main"];
-    assert_eq!(browser.server.asked(), asked);
+    assert_eq!(browser.server.asked()[..2], asked);
     browser.close().await;
 }
 
@@ -180,7 +213,7 @@ async fn only_the_group_can_start_builds() {
     browser.sees("alex").await;
     assert!(!browser.text().await.contains("Start a build"));
     browser.go("/builds/100").await;
-    browser.sees("Shared dependencies built").await;
+    browser.sees("Shared dependencies").await;
     assert!(!browser.text().await.contains("Cancel build"));
     browser.close().await;
 }

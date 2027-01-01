@@ -245,7 +245,7 @@ async fn a_pull_request_cannot_replace_the_result_of_a_commit(pool: PgPool) {
     let mut test = Test::new(pool).await;
     test.build(Some(1), "building").await;
     test.send().await;
-    let reading = (StatusState::Pending, "Reading the flake".to_owned());
+    let reading = (StatusState::Pending, "Evaluating the flake".to_owned());
     assert_eq!(test.overall(), reading);
     // Someone else opens another one with the same commit.
     test.build(Some(2), "not_allowed").await;

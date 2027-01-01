@@ -1,45 +1,198 @@
+use nixsmith_core::views::WorkState;
+
 use crate::support::browser::{Browser, WIDE};
-use crate::support::sample::{self, BUILD, TREEFMT};
+use crate::support::sample::{self, BUILD, KERNEL, TREEFMT};
 use crate::support::world::Log;
+
+/// How many lines a log shows.
+const LINES: &str = "document.querySelectorAll('.open > .fold .lines div').length";
 
 #[tokio::test]
 async fn everything_about_a_running_build() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
     for text in [
-        "a41f09c on main, pushed by alex. 39 of 43 outputs built, 1 failed, running for 1 h 24 min",
-        "Evaluated in 2 min",
-        "Shared dependencies built in 1 h 7 min",
-        "421 derivations that several outputs need, once for all of them. 6,212 more came from",
-        "The formatting check found a difference in panel",
-        "-    let cards = stage",
-        "352 of 361 built, now linux-cachyos-7.4.0",
-        "9.2 of 16 GB, grown twice",
-        "Waiting for what it needs, or for a free pod",
-        "39 built",
-        "43 min",
+        "39 of 43 outputs built, 1 failed, running for 1 h 24 min",
+        "a41f09c on main, pushed by alex",
+        "2 min, 6,212 derivations came from caches",
+        "421 built in 1 h 7 min. Several outputs need them",
+        "2 building, 1 waiting, 1 built",
+        "NixOS 26.11, 15 Dec",
+        "352 of 361 built",
+        "97%",
+        "9.2 of 16 GB on worker-2",
+        "Got more memory twice",
+        "Second pod. The one before: The pod was lost with its node",
+        "linux-cachyos-7.4.0: ",
+        "treefmt The formatting check found a difference in panel",
+        "let cards = stage",
+        "Waiting for a pod",
+        "Built in 31 min",
         "shellcheck",
     ] {
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        browser.sees(&text).await;
+        browser.sees(text).await;
     }
     browser.fits().await;
     browser.close().await;
 }
 
 #[tokio::test]
-async fn outputs_open_and_close() {
+async fn several_systems_open_one_at_a_time() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
-    browser.sees("grown twice").await;
-    // Loads later, and moves the rows below it.
-    browser.sees("let cards = stage").await;
-    let laptop = "//button[contains(., 'laptop')]";
-    let path = fantoccini::Locator::XPath(laptop);
-    let row = browser.client.find(path).await.unwrap();
-    row.click().await.unwrap();
-    browser.sees("2.1 of 8 GB").await;
-    let row = browser.client.find(path).await.unwrap();
-    row.click().await.unwrap();
-    browser.loses("2.1 of 8 GB").await;
+    let open = "document.querySelectorAll('.host.open').length";
+    browser
+        .becomes_true("document.querySelectorAll('.host').length === 2")
+        .await;
+    browser.becomes_true(&format!("{open} === 0")).await;
+    browser.click("[data-moves$=mars] .me").await;
+    browser.sees("349 earlier steps").await;
+    browser.sees("firmware-20261215").await;
+    browser.sees("CC [M] mm/memcontrol.o").await;
+    browser.click("[data-moves$=laptop] .me").await;
+    browser.sees("81 earlier steps").await;
+    browser.loses("349 earlier steps").await;
+    browser.becomes_true(&format!("{open} === 1")).await;
+    browser.click("[data-moves$=laptop] .me").await;
+    browser.loses("81 earlier steps").await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn a_single_system_is_open_and_its_steps_close_when_they_are_built() {
+    let browser = Browser::open(sample::named("one"), WIDE, "/builds/100").await;
+    browser.sees("CC [M] mm/memcontrol.o").await;
+    browser.find("[data-nothing='No output yet']").await;
+    browser.server.change(|world| {
+        world.logs.get_mut(KERNEL).unwrap().add("the last line\n");
+        let details = world.details.get_mut(&BUILD).unwrap();
+        let mars = &mut details.outputs[1].progress;
+        mars.succeeded += 1;
+        let kernel = mars.steps.iter_mut().find(|step| step.derivation == KERNEL);
+        let kernel = kernel.unwrap();
+        kernel.state = WorkState::Succeeded;
+        kernel.finished_at = Some(kernel.started_at.unwrap() + 90);
+    });
+    browser.sees("Built in 1 min").await;
+    // Only the log of the other one is left.
+    let open = "[...document.querySelectorAll('.steps li.open b')].map(e => e.textContent).join()";
+    browser
+        .becomes_true(&format!("{open} === 'mesa-26.3.1'"))
+        .await;
+    browser
+        .click(".steps li.done:last-of-type .sh, .steps li.done:nth-last-child(2) .sh")
+        .await;
+    browser.sees("the last line").await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn a_log_that_someone_reads_stays_open() {
+    let browser = Browser::open(sample::named("one"), WIDE, "/builds/100").await;
+    browser.becomes_true(&format!("{LINES} > 30")).await;
+    browser
+        .becomes_true("document.querySelector('.steps li.run .lines').scrollTop > 0")
+        .await;
+    browser
+        .run("window.log = document.querySelector('.steps li.run .lines'); log.scrollTop = 0")
+        .await;
+    browser.becomes_true("log.scrollTop === 0").await;
+    browser.server.change(|world| {
+        world.logs.get_mut(KERNEL).unwrap().add("the last line\n");
+        let details = world.details.get_mut(&BUILD).unwrap();
+        let steps = &mut details.outputs[1].progress.steps;
+        let kernel = steps.iter_mut().find(|step| step.derivation == KERNEL);
+        kernel.unwrap().state = WorkState::Succeeded;
+    });
+    browser
+        .becomes_true("log.textContent.includes('the last line')")
+        .await;
+    browser.becomes_true("!!log.closest('li.done')").await;
+    // Longer than it takes to close.
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    browser
+        .becomes_true("!!log.closest('li.open') && log.scrollTop === 0")
+        .await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn earlier_steps_can_be_shown() {
+    let mut world = sample::named("one");
+    let mars = &mut world.details.get_mut(&BUILD).unwrap().outputs[1].progress;
+    (mars.total, mars.succeeded) = (8, 4);
+    let mut first = world.derivations[0].clone();
+    first.derivation = first.derivation.replace("glibc-locales", "the-first");
+    first.name = "the-first-2.42".into();
+    world.derivations.push(first);
+    let browser = Browser::open(world, WIDE, "/builds/100").await;
+    browser.press("1 earlier step").await;
+    browser.sees("the-first-2.42").await;
+    browser.loses("1 earlier step").await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn a_package_moves_to_the_others_when_it_is_built() {
+    let browser = Browser::open(sample::named("busy"), WIDE, "/builds/100").await;
+    browser.sees("building hello").await;
+    browser.sees("3 building").await;
+    browser.server.change(|world| {
+        let details = world.details.get_mut(&BUILD).unwrap();
+        let mut outputs = details.outputs.iter_mut();
+        let hello = outputs
+            .find(|output| output.attribute.ends_with(".hello"))
+            .unwrap();
+        hello.state = WorkState::Succeeded;
+        hello.progress.succeeded = 1;
+        hello.progress.period.finished_at = Some(hello.progress.period.started_at.unwrap() + 80);
+        hello.progress.steps[0].state = WorkState::Succeeded;
+    });
+    let hello = "document.querySelector('.pkgs [data-moves$=hello]')";
+    browser.becomes_true(&format!("!!{hello}")).await;
+    browser
+        .becomes_true("document.querySelectorAll('.jobs .job').length === 2")
+        .await;
+    // Its log is still there.
+    browser.sees("Built in 1 min").await;
+    browser.click(".pkgs [data-moves$=hello] .sh").await;
+    browser
+        .becomes_true(&format!("{hello}.textContent.includes('building hello')"))
+        .await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn a_flake_that_is_being_evaluated() {
+    let browser = Browser::open(sample::named("evaluating"), WIDE, "/builds/100").await;
+    browser.sees("Evaluating, running for 1 min").await;
+    browser.sees("Evaluating the flake").await;
+    browser.sees("evaluating nixosConfigurations.mars").await;
+    browser.server.change(|world| {
+        let log = world.logs.get_mut("evaluation").unwrap();
+        log.add("evaluating packages\n");
+    });
+    browser.sees("evaluating packages").await;
+    browser.server.change(|world| *world = sample::full());
+    browser.sees("Flake evaluated").await;
+    browser
+        .becomes_true("!document.querySelector('.start.open')")
+        .await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn lines_have_the_colors_of_what_they_lead_to() {
+    let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
+    let looks = "document.querySelector('.net')?.dataset.looks";
+    browser
+        .becomes_true(&format!("{looks} === 'done run bad done done'"))
+        .await;
+    browser
+        .server
+        .change(|world| *world = sample::named("cached"));
+    browser
+        .becomes_true(&format!("{looks} === 'hit hit hit hit'"))
+        .await;
+    browser.sees("all 4 from the cache").await;
     browser.close().await;
 }
 
@@ -59,7 +212,7 @@ async fn cancelling_and_trying_again() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
     browser.press("Cancel build").await;
     browser.press("Keep building").await;
-    assert!(browser.server.asked().is_empty());
+    assert!(!browser.server.asked().contains(&"cancel 100".into()));
 
     browser.press("Cancel build").await;
     browser.sees("Running pods stop").await;
@@ -68,14 +221,16 @@ async fn cancelling_and_trying_again() {
     browser.press("Try again").await;
     browser.click("dialog[open] .btn:not(.line)").await;
     browser.sees("Cancel build").await;
-    assert_eq!(browser.server.asked(), ["cancel 100", "retry 100"]);
+    let mut asked = browser.server.asked();
+    asked.retain(|what| !what.starts_with("follow"));
+    assert_eq!(asked, ["cancel 100", "retry 100"]);
     browser.close().await;
 }
 
 #[tokio::test]
 async fn failing_again_in_another_way() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
-    browser.sees("- let cards = stage").await;
+    browser.sees("let cards = stage").await;
     browser.server.change(|world| {
         let details = world.details.get_mut(&BUILD).unwrap();
         details.build.started_at += 60;
@@ -83,17 +238,20 @@ async fn failing_again_in_another_way() {
         world.logs.insert(TREEFMT.into(), log);
     });
     browser.sees("the disk is full now").await;
-    browser.loses("- let cards = stage").await;
+    browser.loses("let cards = stage").await;
     browser.close().await;
 }
 
 #[tokio::test]
 async fn a_flake_that_cannot_be_evaluated() {
     let browser = Browser::open(sample::named("failed"), WIDE, "/builds/100").await;
-    browser.sees("pushed by alex, failed after 12 s").await;
+    browser.sees("Failed after 12 s").await;
     browser.sees("The flake could not be evaluated").await;
     browser.sees("syntax error, unexpected end of file").await;
-    browser.press("Read the evaluation log").await;
+    browser.click(".start .sh").await;
+    browser.sees("evaluating…").await;
+    browser.press("Whole log").await;
+    browser.find("#lines").await;
     browser.sees("evaluating…").await;
     assert_eq!(browser.path().await, "/builds/100/evaluation");
     browser.close().await;
@@ -102,8 +260,9 @@ async fn a_flake_that_cannot_be_evaluated() {
 #[tokio::test]
 async fn a_flake_without_outputs() {
     let browser = Browser::open(sample::named("empty"), WIDE, "/builds/100").await;
-    browser.sees("Evaluated in 38 s").await;
-    browser.sees("The flake has no packages, checks,").await;
+    browser
+        .sees("38 s. The flake has no packages, checks,")
+        .await;
     browser.close().await;
 }
 

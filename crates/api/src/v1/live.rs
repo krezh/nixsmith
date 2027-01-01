@@ -1,5 +1,6 @@
 use std::convert::Infallible;
 use std::future::pending;
+use std::pin::pin;
 use std::time::Duration;
 
 use axum::http::HeaderName;
@@ -54,21 +55,40 @@ impl Follower {
     /// Waits for something that `matters`, and a bit longer, since changes often come together.
     /// Returns false when the page has to connect again.
     pub async fn wait(&mut self, matters: impl Fn(Change) -> bool, together: Duration) -> bool {
-        tokio::select! {
-            () = sleep_until(self.end) => return false,
-            () = async {
-                loop {
-                    match self.changes.recv().await {
-                        Ok(change) if change == Change::Unknown || matters(change) => break,
-                        Ok(_) => {}
-                        Err(RecvError::Lagged(_)) => break,
-                        Err(RecvError::Closed) => pending().await,
-                    }
+        self.next(matters, together).await.is_some()
+    }
+
+    /// The same, but returns what changed. Nothing when the page has to connect again.
+    pub async fn next(
+        &mut self,
+        matters: impl Fn(Change) -> bool,
+        together: Duration,
+    ) -> Option<Vec<Change>> {
+        let first = tokio::select! {
+            () = sleep_until(self.end) => return None,
+            change = self.find(&matters) => change,
+        };
+        let mut found = vec![first];
+        let mut is_over = pin!(sleep(together));
+        loop {
+            tokio::select! {
+                () = &mut is_over => return Some(found),
+                change = self.find(&matters) => if !found.contains(&change) {
+                    found.push(change);
                 }
-            } => {}
+            }
         }
-        sleep(together).await;
-        true
+    }
+
+    async fn find(&mut self, matters: impl Fn(Change) -> bool) -> Change {
+        loop {
+            match self.changes.recv().await {
+                Ok(change) if change == Change::Unknown || matters(change) => return change,
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => return Change::Unknown,
+                Err(RecvError::Closed) => pending().await,
+            }
+        }
     }
 }
 

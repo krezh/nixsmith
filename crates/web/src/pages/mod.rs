@@ -1,5 +1,6 @@
 mod build;
 mod caches;
+mod curve;
 mod log;
 mod login;
 mod repo;

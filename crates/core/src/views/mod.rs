@@ -16,7 +16,7 @@ pub use build_details::{
     BuildDetails, DerivationDetails, OutputDetails, Period, PodDetails, Progress, WorkState,
 };
 pub use cache::{CacheDetails, PushedName};
-pub use log::LogLines;
+pub use log::{LogLines, StepLines};
 pub use program_login::{ProgramSession, UseLoginCode};
 pub use push::{StartPush, StartedPush};
 pub use repo::{Activity, BuildBar, RepoList, RepoProblem, RepoSummary};

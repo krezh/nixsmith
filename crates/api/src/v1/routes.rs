@@ -2,7 +2,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
 
-use super::{actions, build_events, builds, caches, logs, pushes, repos, viewer};
+use super::{actions, build_events, builds, caches, logs, pushes, repos, running_logs, viewer};
 use crate::evaluation::MAX_LIST;
 use crate::state::ApiState;
 
@@ -30,6 +30,7 @@ pub fn routes() -> Router<ApiState> {
             get(build_events::follow_derivations),
         )
         .route("/builds/{id}/events", get(build_events::follow))
+        .route("/builds/{id}/logs/events", get(running_logs::follow))
         .route("/builds/{id}/logs/{derivation}", get(logs::read))
         .route("/builds/{id}/cancel", post(actions::cancel))
         .route("/builds/{id}/retry", post(actions::retry))

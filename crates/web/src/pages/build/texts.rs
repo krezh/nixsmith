@@ -1,0 +1,55 @@
+use nixsmith_core::views::{OutputDetails, Period, WorkState};
+use nixsmith_core::words::{duration, nixos_version, sentence, version, work_state};
+
+use super::outputs::{Kind, Named};
+
+/// Such as `Built in 12 s`.
+pub fn took(what: &str, period: Period) -> String {
+    match (period.started_at, period.finished_at) {
+        (Some(start), Some(end)) => format!("{what} in {}", duration(end - start)),
+        _ => what.into(),
+    }
+}
+
+pub fn state_text(output: &OutputDetails) -> String {
+    match output.state {
+        WorkState::Succeeded if output.was_in_cache => "From the cache".into(),
+        WorkState::Succeeded => took("Built", output.progress.period),
+        WorkState::Waiting => "Waiting for a pod".into(),
+        state => work_state(state).into(),
+    }
+}
+
+pub fn version_text(output: &Named) -> Option<String> {
+    let derivation = output.details.derivation.as_deref()?;
+    match output.kind {
+        Kind::System => nixos_version(derivation),
+        _ => version(derivation).map(Into::into),
+    }
+}
+
+/// Why an output is not there.
+pub fn reason(output: &OutputDetails) -> String {
+    let reason = output.reason.as_deref().map(str::trim);
+    // Nix puts the actual problem at the end.
+    let reason = reason.and_then(|reason| reason.lines().last());
+    let reason = reason.map(|line| sentence(line.trim()));
+    match (output.state, output.failed_derivation.as_deref()) {
+        (WorkState::DependencyFailed, Some(path)) => {
+            format!("It needs {}, which failed", name_of(path))
+        }
+        (WorkState::DependencyFailed, None) => {
+            reason.unwrap_or_else(|| "Something that it needs failed".into())
+        }
+        (WorkState::Failed, _) => reason.unwrap_or_else(|| "The build of it failed".into()),
+        (WorkState::Cancelled, _) => reason.unwrap_or_else(|| "The build was cancelled".into()),
+        (WorkState::Skipped, _) => reason.unwrap_or_else(|| "No pod can build it".into()),
+        _ => String::new(),
+    }
+}
+
+/// `hello-2.12` for `<hash>-hello-2.12.drv`.
+fn name_of(path: &str) -> &str {
+    let name = path.split_once('-').map_or(path, |(_, name)| name);
+    name.strip_suffix(".drv").unwrap_or(name)
+}

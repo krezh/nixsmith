@@ -1,15 +1,20 @@
 use leptos::prelude::*;
 use leptos_router::hooks::use_params_map;
-use nixsmith_core::views::{BuildDetails, BuildSummary};
-use nixsmith_core::words::{origin, percent, short_commit, summary, title};
+use nixsmith_core::views::{BuildDetails, BuildState, BuildSummary};
+use nixsmith_core::words::{origin, short_commit, summary, title};
 
 use super::actions::{CancelDialog, RetryDialog, buttons};
-use super::track::{Shown, track};
+use super::context::Context;
+use super::failure::LogEnds;
+use super::tree::tree;
 use crate::api::escape;
 use crate::clock::use_clock;
 use crate::live::{Loaded, Phase, live};
-use crate::parts::{Ask, Section, band, loading, no_answer, not_found, page, set_title};
+use crate::parts::{
+    Ask, Section, band, commit_title, loading, no_answer, not_found, page, set_title,
+};
 use crate::shown_state::Shown as _;
+use crate::tails::Tails;
 
 #[component]
 pub fn Build() -> impl IntoView {
@@ -25,11 +30,21 @@ pub fn Build() -> impl IntoView {
         _ => "Build".into(),
     });
     let (cancel, retry) = (Ask::new(), Ask::new());
-    let shown = StoredValue::new(Shown::new());
+    let (tails, log_ends) = (Tails::new(), LogEnds::new());
+    let find = RwSignal::new(String::new());
     Effect::new(move |_| {
         id.track();
-        shown.get_value().forget();
+        tails.forget();
+        log_ends.forget();
     });
+    let is_running = Memo::new(move |_| {
+        let state = details
+            .get()
+            .and_then(Result::ok)
+            .map(|details| details.build.state);
+        matches!(state, Some(BuildState::Evaluating | BuildState::Building))
+    });
+    tails.follow(id, is_running);
     let phase = details.phase();
     let content = move || match phase.get() {
         Phase::Loading => loading(Section::Repos).into_any(),
@@ -48,7 +63,14 @@ pub fn Build() -> impl IntoView {
             let content = details.found().map(|details| {
                 let build = Memo::new(move |_| details.with(|details| details.build.clone()));
                 let head = head(build, cancel, retry);
-                page(head, track(details, shown.get_value()))
+                let started_at = Memo::new(move |_| details.read().build.started_at);
+                let context = Context {
+                    build: id,
+                    started_at,
+                    tails,
+                    log_ends,
+                };
+                page(head, tree(context, details, find))
             });
             content.into_any()
         }
@@ -80,26 +102,12 @@ fn texts(build: &BuildSummary) -> impl IntoView + use<> {
         let build = build.clone();
         use_clock().text(move |now| summary(&build, now))
     };
-    let bar = percent(build).map(|percent| {
-        view! {
-            <div
-                class="bar"
-                role="progressbar"
-                aria-label="Outputs that are done"
-                aria-valuenow=percent
-                aria-valuemin="0"
-                aria-valuemax="100"
-            >
-                <i style=format!("width:{percent}%")></i>
-            </div>
-        }
-    });
     view! {
-        <h1>{title(build)}</h1>
+        <h1>{commit_title(&title(build))}</h1>
         <p class="sub">
+            {progress}<br />
             <span class="mono" title=build.commit.clone()>{short_commit(build).to_owned()}</span>
-            {origin(build)}{progress}
+            {origin(build)}
         </p>
-        {bar}
     }
 }

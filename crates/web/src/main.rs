@@ -4,11 +4,16 @@ mod api;
 mod app;
 mod clock;
 mod connection;
+mod day;
 mod live;
+mod log_text;
+mod motion;
 mod pages;
 mod parts;
 mod screen;
 mod shown_state;
+mod size;
+mod tails;
 mod viewer;
 
 fn main() {

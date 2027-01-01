@@ -4,11 +4,13 @@ mod amounts;
 mod builds;
 mod output_name;
 mod states;
+mod version;
 
-pub use amounts::{age, ago, count, duration, limit, number, sentence, share, size};
+pub use amounts::{age, ago, count, duration, limit, number, sentence, share, size, stopwatch};
 pub use builds::{
-    built_so_far, first_line, from, newest, origin, outcome, percent, short_commit, summary, time,
-    title,
+    built_so_far, first_line, from, newest, origin, outcome, short_commit, split_number,
+    split_title, summary, time, title,
 };
 pub use output_name::OutputName;
 pub use states::{build_state, work_state};
+pub use version::{nixos_version, version};

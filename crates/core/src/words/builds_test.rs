@@ -42,9 +42,8 @@ fn a_running_build_says_how_far_it_is() {
     let summary = summary(&build, now);
     assert_eq!(
         summary,
-        ". 39 of 43 outputs built, 1 failed, running for 1 h 24 min"
+        "39 of 43 outputs built, 1 failed, running for 1 h 24 min"
     );
-    assert_eq!(percent(&build), Some(93));
 }
 
 #[test]
@@ -69,11 +68,46 @@ fn a_finished_build_says_what_came_out() {
 #[test]
 fn the_top_of_a_finished_build() {
     let broken = build(BuildState::Failed, 0, 0, 0);
-    assert_eq!(summary(&broken, 0), ", failed after 9 min");
+    assert_eq!(summary(&broken, 0), "Failed after 9 min");
+    let partly = build(BuildState::Failed, 18, 17, 1);
+    let words = "1 of 18 outputs failed, after 9 min";
+    assert_eq!(summary(&partly, 0), words);
     let empty = build(BuildState::Succeeded, 0, 0, 0);
-    assert_eq!(summary(&empty, 0), "");
-    let done = build(BuildState::Succeeded, 12, 12, 0);
-    assert_eq!(summary(&done, 0), ". 12 outputs, in 9 min");
+    assert_eq!(summary(&empty, 0), "Nothing to build");
+    let mut done = build(BuildState::Succeeded, 12, 12, 0);
+    assert_eq!(summary(&done, 0), "Built in 9 min, 12 outputs");
+    done.outputs.in_cache = 11;
+    let words = "Built in 9 min, 1 output built and 11 from the cache";
+    assert_eq!(summary(&done, 0), words);
+    done.outputs.in_cache = 12;
+    let words = "Built in 9 min, 12 outputs from the cache";
+    assert_eq!(summary(&done, 0), words);
+}
+
+#[test]
+fn titles_can_be_split() {
+    for (title, expected) in [
+        ("fix(cli): print it", (Some("fix(cli):"), "print it")),
+        ("chore: tidy", (Some("chore:"), "tidy")),
+        ("feat(api)!: new", (Some("feat(api)!:"), "new")),
+        ("fix(a) [b]: c: d", (Some("fix(a) [b]:"), "c: d")),
+        ("Update hello", (None, "Update hello")),
+        ("größe: x", (Some("größe:"), "x")),
+        ("fix(cli", (None, "fix(cli")),
+        ("fix: ", (None, "fix: ")),
+        (": x", (None, ": x")),
+        ("", (None, "")),
+    ] {
+        assert_eq!(split_title(title), expected, "{title}");
+    }
+    for (title, expected) in [
+        ("Add it (#12)", ("Add it", Some("12"))),
+        ("Add it (#x)", ("Add it (#x)", None)),
+        ("Add it (#)", ("Add it (#)", None)),
+        ("Add it (12)", ("Add it (12)", None)),
+    ] {
+        assert_eq!(split_number(title), expected);
+    }
 }
 
 #[test]

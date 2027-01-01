@@ -19,6 +19,14 @@ pub fn duration(seconds: i64) -> String {
     }
 }
 
+/// Like `duration`, but with the seconds of the first hour, for what runs now.
+pub fn stopwatch(seconds: i64) -> String {
+    match seconds {
+        MINUTE..HOUR => format!("{} min {} s", seconds / MINUTE, seconds % MINUTE),
+        _ => duration(seconds),
+    }
+}
+
 pub fn ago(seconds: i64) -> String {
     match seconds {
         _ if seconds < MINUTE => "just now".into(),

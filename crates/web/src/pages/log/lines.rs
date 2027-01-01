@@ -3,13 +3,13 @@ use std::ops::ControlFlow;
 
 use leptos::html;
 use leptos::prelude::*;
-use nixsmith_core::plain_text;
 use nixsmith_core::views::LogLines;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement};
 
 use crate::api::url;
 use crate::connection::{Connection, Received};
+use crate::log_text::log_lines;
 
 /// More lines than this make browsers slow. The plain text has all of them.
 const MOST_LINES: u32 = 20_000;
@@ -173,13 +173,8 @@ impl LogBox {
         let part = document.create_document_fragment();
         let search = self.search.get_untracked().to_lowercase();
         let mut next = self.number.get();
-        for line in plain_text(text).lines() {
+        for line in log_lines(text) {
             next += 1;
-            // Progress bars overwrite their line. Only the last state is worth reading.
-            let line = line
-                .rsplit('\r')
-                .find(|part| !part.is_empty())
-                .unwrap_or("");
             let (Ok(row), Ok(count), Ok(words)) = (
                 document.create_element("div"),
                 document.create_element("u"),
@@ -190,11 +185,11 @@ impl LogBox {
             if line.starts_with(PHASE) {
                 row.set_class_name("ph");
             }
-            if is_hit(line, &search) {
+            if is_hit(&line, &search) {
                 row.class_list().add_1("hit").ok();
             }
             count.set_text_content(Some(&next.to_string()));
-            words.set_text_content(Some(line));
+            words.set_text_content(Some(&line));
             row.append_child(&count).ok();
             row.append_child(&words).ok();
             part.append_child(&row).ok();
