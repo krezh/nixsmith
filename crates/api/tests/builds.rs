@@ -147,8 +147,7 @@ async fn a_build_shows_its_progress_live(pool: PgPool) {
     let path = format!("builds/{}/events", site.closed);
     let mut events = Events::open(site.get(&path, Some(VISITOR))).await;
     let before: BuildDetails = events.next().await.unwrap().json();
-    assert_eq!(before.shared.total, 1);
-    // The output `secret` needs `shared` too, but that is shown apart.
+    // It needs `shared` too, but that is shown apart.
     let secret = &before.outputs[0];
     assert_eq!(secret.attribute, "secret");
     assert_eq!((secret.progress.total, secret.progress.pods.len()), (1, 0));
@@ -170,6 +169,26 @@ async fn a_build_shows_its_progress_live(pool: PgPool) {
     // The last pod stays visible.
     assert_eq!(progress.pods[0].node.as_deref(), Some("node-1"));
     assert!(!progress.pods[0].is_running);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_output_that_others_need_is_shown_once(pool: PgPool) {
+    let site = Site::new(pool).await;
+    let path = format!("builds/{}", site.closed);
+    let details: BuildDetails = site.read(&path, Some(VISITOR)).await;
+    assert_eq!(details.shared.total, 0);
+    let totals = details.outputs.iter();
+    let totals = totals.map(|output| (output.attribute.as_str(), output.progress.total));
+    assert_eq!(totals.collect::<Vec<_>>(), [("secret", 1), ("shared", 1)]);
+
+    // What is no output is only shown there.
+    query("DELETE FROM outputs WHERE attribute = 'shared'")
+        .execute(&site.server.pool)
+        .await
+        .unwrap();
+    let details: BuildDetails = site.read(&path, Some(VISITOR)).await;
+    assert_eq!((details.shared.total, details.outputs.len()), (1, 1));
+    assert_eq!(details.outputs[0].progress.total, 1);
 }
 
 #[sqlx::test(migrations = false)]
@@ -328,5 +347,5 @@ async fn failures_name_what_failed_first(pool: PgPool) {
         .collect();
     let shared = support::site::recipe("shared").to_string();
     assert_eq!(failed, [&shared, &shared]);
-    assert_eq!(details.shared.failed, 1);
+    assert_eq!(details.outputs[1].progress.failed, 1);
 }
