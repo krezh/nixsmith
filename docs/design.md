@@ -167,8 +167,8 @@ A `.drv` file is only the recipe for a build. A large NixOS configuration has ab
 
 Commit statuses are used on every host, since GitHub, Forgejo and Gitea all have them. GitHub shows them among a commit's checks.
 
-- `nixsmith` is the overall result, and the one to require in branch protection.
-- Each failed output also gets `nixsmith: <output>` with a link to its log, for at most 20 outputs. The overall status says how many more there are.
+- `nixsmith` is the overall result, and the one to require in branch protection. It names up to three outputs that were built or failed, such as "Built mars and hello in 14 min, 43 from the cache".
+- Each failed output also gets `nixsmith: <output>` with a link to its log, for at most 20 outputs. The overall status says how many more there are. The text is the first error in the end of the log, or else its last line.
 - When a retry succeeds, the statuses of outputs that failed before are updated.
 - Cancelled builds use the state `error` with the text "Cancelled", because GitHub has no such state. Refused pull requests use it too, with the reason.
 - Several builds can have the same commit. A trusted one counts first, then the newest untrusted one, and a refused one last. Otherwise anyone could replace the result of a commit by opening a pull request with it.

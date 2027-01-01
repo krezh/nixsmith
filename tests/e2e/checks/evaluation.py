@@ -1,9 +1,10 @@
 def wait_for_status(
     commit: str, state: str, description: str, count: int = 1
 ) -> dict[str, dict[str, Any]]:
-    """Returns every status of the commit, by its name, once there are that many."""
+    """Returns every status of the commit, by its name, once there are that many. The overall one
+    starts with the description."""
     address = f"{REPO_API}/commits/{commit}/status"
-    wanted = json.dumps(description, ensure_ascii=False)
+    wanted = json.dumps(description, ensure_ascii=False).removesuffix('"')
     wait_until(
         services,
         f"curl --fail -s {address} > /tmp/statuses && grep -F '{wanted}' /tmp/statuses"
@@ -12,7 +13,8 @@ def wait_for_status(
     found = json.loads(services.succeed("cat /tmp/statuses"))["statuses"]
     statuses = {status["context"]: status for status in found}
     overall = statuses["nixsmith"]
-    t.assertEqual((overall["status"], overall["description"]), (state, description))
+    t.assertEqual(overall["status"], state)
+    t.assertTrue(overall["description"].startswith(description), overall)
     return statuses
 
 
@@ -54,10 +56,10 @@ with subtest("Pods evaluate and build every output of the test flake"):
     )
 
 with subtest("The git host shows the result, with a link to the log of what failed"):
-    statuses = wait_for_status(head, "failure", "1 of 7 outputs failed", count=2)
+    statuses = wait_for_status(head, "failure", "broken failed, built machine, check and 4 more", count=2)
     t.assertEqual(set(statuses), {"nixsmith", "nixsmith: packages.x86_64-linux.broken"})
     status = statuses["nixsmith: packages.x86_64-linux.broken"]
-    t.assertEqual(status["status"], "failure")
+    t.assertEqual((status["status"], status["description"]), ("failure", "this output always fails"))
     page = f"http://{CONTROL_IP}:8080/builds/{build}"
     t.assertEqual(statuses["nixsmith"]["target_url"], page)
     t.assertEqual(status["target_url"], f"{page}/logs?output=packages.x86_64-linux.broken")
@@ -413,7 +415,7 @@ with subtest("A push starts exactly one build, and a push to another branch none
     ignored = commit_flake(SMALL_FLAKE.replace("NAME", "ignored"), "other")
     commit = commit_flake(SMALL_FLAKE.replace("NAME", "pushed"), "main")
     wait_for_build(build_of(commit), "succeeded")
-    t.assertEqual(list(wait_for_status(commit, "success", "1 output")), ["nixsmith"])
+    t.assertEqual(list(wait_for_status(commit, "success", "Built pushed in ")), ["nixsmith"])
     t.assertEqual(query(f"SELECT count(*) FROM builds WHERE commit_id = '{commit}'"), "1")
     t.assertEqual(query(f"SELECT count(*) FROM builds WHERE commit_id = '{ignored}'"), "0")
     t.assertEqual(query("SELECT count(*) FROM events"), "1")

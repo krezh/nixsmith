@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use nixsmith_core::CommitStatus;
 use nixsmith_core::views::{BuildSummary, WorkState};
+use nixsmith_core::words::NAMES;
 use sqlx::{query, query_as, query_scalar};
 
 use crate::Database;
@@ -23,6 +24,10 @@ pub struct CommitResult {
     pub build: BuildSummary,
     /// Those with a status already, and some that failed.
     pub outputs: Vec<OutputResult>,
+    /// Nothing until it is known what the caches have.
+    pub to_build: Option<FirstOutputs>,
+    /// Those of `to_build` that are built.
+    pub built: FirstOutputs,
     /// What the git host was last told.
     pub sent: Vec<CommitStatus>,
 }
@@ -34,6 +39,14 @@ pub struct OutputResult {
     pub reason: Option<String>,
     /// Without a derivation, nothing was built for it and there is no log.
     pub has_derivation: bool,
+}
+
+/// Systems come before the others.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FirstOutputs {
+    /// The attributes of as many as [`NAMES`].
+    pub first: Vec<String>,
+    pub total: u64,
 }
 
 impl Database {
@@ -96,6 +109,10 @@ impl Database {
         let Some(summary) = self.build_summary(build, false).await? else {
             return Ok(None);
         };
+        let is_planned = query_scalar("SELECT planned_at IS NOT NULL FROM builds WHERE id = $1");
+        let is_planned: Option<bool> = is_planned.bind(build).fetch_optional(self.pool()).await?;
+        let to_build = self.first_outputs(build, false).await?;
+        let built = self.first_outputs(build, true).await?;
         let sent = self.sent_statuses(repo, commit).await?;
         let known: Vec<&str> = sent.iter().filter_map(|s| s.output.as_deref()).collect();
         // Those with a status come first, so that others do not take their place.
@@ -124,8 +141,34 @@ impl Database {
         Ok(Some(CommitResult {
             build: summary,
             outputs: outputs.collect::<Result<_, sqlx::Error>>()?,
+            to_build: is_planned.unwrap_or_default().then_some(to_build),
+            built,
             sent,
         }))
+    }
+
+    /// What the build had to build itself.
+    async fn first_outputs(
+        &self,
+        build: i64,
+        only_built: bool,
+    ) -> Result<FirstOutputs, sqlx::Error> {
+        let (first, total): (Option<Vec<String>>, i64) = query_as(
+            "SELECT (array_agg(attribute ORDER BY attribute LIKE 'nixosConfigurations.%' DESC,
+                     attribute))[:$3], count(*)
+             FROM outputs
+             WHERE build_id = $1 AND derivation_id IS NOT NULL AND NOT was_in_cache
+                 AND CASE WHEN $2 THEN state = 'succeeded' ELSE state <> 'skipped' END",
+        )
+        .bind(build)
+        .bind(only_built)
+        .bind(i32::try_from(NAMES).unwrap_or(i32::MAX))
+        .fetch_one(self.pool())
+        .await?;
+        Ok(FirstOutputs {
+            first: first.unwrap_or_default(),
+            total: u64::try_from(total).unwrap_or_default(),
+        })
     }
 
     async fn sent_statuses(
