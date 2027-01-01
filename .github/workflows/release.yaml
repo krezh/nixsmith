@@ -111,7 +111,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: publish-server
-          uses: image-server
+          parts: image-server
 
       - name: Push to GHCR
         env:
@@ -133,7 +133,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: publish-builder
-          uses: image-builder
+          parts: image-builder
 
       - name: Push to GHCR
         env:
@@ -155,7 +155,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: publish-evaluator
-          uses: image-evaluator
+          parts: image-evaluator
 
       - name: Push to GHCR
         env:

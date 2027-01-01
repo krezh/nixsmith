@@ -23,7 +23,7 @@ jobs:
       - uses: $/.github/actions/nix-build
         with:
           part: checks.x86_64-linux.lint
-          uses: web
+          parts: web
 
   chart:
     name: chart
