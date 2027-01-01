@@ -10,7 +10,7 @@ use super::context::Context;
 use super::evaluation::evaluation;
 use super::outputs::{Kind, Named, look, outputs};
 use super::section::section;
-use super::shared::shared;
+use super::shared::{shared, shared_look};
 use super::wires::draw;
 use crate::parts::each;
 use crate::size::on_resize;
@@ -34,13 +34,25 @@ pub fn tree(
         in_cache.sort_by_key(|o| Kind::ALL.iter().position(|kind| *kind == o.kind));
         in_cache
     });
+    let has_shared =
+        Memo::new(move |_| details.read().shared.total > 0 && wanted.read().is_empty());
     // What failed and is shown itself.
     let explained = Memo::new(move |_| {
         let found = found.read();
         let failed = found.iter().map(|output| &output.details);
         let failed = failed.filter(|output| output.state == WorkState::Failed);
         let paths = failed.filter_map(|output| output.derivation.clone());
-        paths.collect::<BTreeSet<String>>()
+        let mut explained: BTreeSet<String> = paths.collect();
+        if has_shared.get() {
+            let details = details.read();
+            let shared = details
+                .shared_derivations
+                .iter()
+                .map(|shared| &shared.details);
+            let failed = shared.filter(|shared| shared.state == WorkState::Failed);
+            explained.extend(failed.map(|shared| shared.derivation.clone()));
+        }
+        explained
     });
     let kinds = move || {
         let found = found.read();
@@ -64,8 +76,6 @@ pub fn tree(
     let has_outputs = Memo::new(move |_| total.get() > 0);
     let is_searching = Memo::new(move |_| !wanted.read().is_empty());
     let has_cached = Memo::new(move |_| !in_cache.read().is_empty());
-    let has_shared =
-        Memo::new(move |_| details.read().shared.total > 0 && wanted.read().is_empty());
     let nothing_matches = move || {
         (has_outputs.get() && all.read().is_empty())
             .then(|| view! { <li class="none soft">"No output has this name."</li> })
@@ -104,7 +114,7 @@ pub fn tree(
             outputs,
             has_cached.get(),
             details.build.state,
-            details.shared.building.is_empty(),
+            shared_look(&details),
         )
     });
     Effect::new(move |_| {

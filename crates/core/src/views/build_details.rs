@@ -31,6 +31,10 @@ pub struct BuildDetails {
     /// What several outputs need, which is built once for all of them. Without what is an output
     /// itself.
     pub shared: Progress,
+    /// All of them that are being built or have failed, and some of the others. What is built next
+    /// and what was built last comes first.
+    #[serde(default)]
+    pub shared_derivations: Vec<SharedDerivation>,
     /// Derivations that did not have to be built. Nothing until that is known.
     pub derivations_in_caches: Option<u64>,
     pub outputs: Vec<OutputDetails>,
@@ -73,6 +77,25 @@ pub struct OutputDetails {
     pub failed_derivation: Option<String>,
     /// Without what it shares with other outputs.
     pub progress: Progress,
+    /// Only while it waits.
+    #[serde(default)]
+    pub waits_for: WaitsFor,
+}
+
+/// What an output shares with others, and is not there yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct WaitsFor {
+    /// The first `.drv` files.
+    pub first: Vec<String>,
+    pub total: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SharedDerivation {
+    #[serde(flatten)]
+    pub details: DerivationDetails,
+    /// The places of those outputs in the list of all outputs.
+    pub needed_by: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

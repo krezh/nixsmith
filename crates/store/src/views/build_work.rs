@@ -2,11 +2,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use nixsmith_core::views::{
     BuildDetails, BuildSummary, DerivationDetails, OutputDetails, Period, PodDetails, Progress,
-    WorkState,
+    WaitsFor, WorkState,
 };
 use sqlx::{FromRow, query_as};
 
 use super::decode::{Unsigned, decode};
+use super::shared_work::SharedWork;
 use crate::Database;
 
 /// How many finished steps are shown next to those that are being built.
@@ -16,10 +17,10 @@ const LAST_STEPS: usize = 10;
 /// derivation, and then only the newest is here.
 #[derive(Clone, Debug, Default)]
 pub struct BuildWork {
-    derivations: Vec<Derivation>,
-    outputs: Vec<Output>,
+    pub(super) derivations: Vec<Derivation>,
+    pub(super) outputs: Vec<Output>,
     /// Which steps each step waits for.
-    inputs: HashMap<i64, Vec<i64>>,
+    pub(super) inputs: HashMap<i64, Vec<i64>>,
     /// The pods of each step, oldest first.
     pods: HashMap<i64, Vec<Pod>>,
     evaluation: Option<Period>,
@@ -27,26 +28,26 @@ pub struct BuildWork {
 }
 
 #[derive(Clone, Debug, FromRow)]
-struct Derivation {
-    id: i64,
-    path: String,
+pub(super) struct Derivation {
+    pub(super) id: i64,
+    pub(super) path: String,
     name: String,
-    step_id: i64,
+    pub(super) step_id: i64,
     is_shared: bool,
-    state: String,
+    pub(super) state: String,
     failed_path: Option<String>,
-    started_at: Option<i64>,
-    finished_at: Option<i64>,
+    pub(super) started_at: Option<i64>,
+    pub(super) finished_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, FromRow)]
-struct Output {
+pub(super) struct Output {
     attribute: String,
     system: Option<String>,
     state: String,
     reason: Option<String>,
     was_in_cache: bool,
-    derivation_id: Option<i64>,
+    pub(super) derivation_id: Option<i64>,
     path: Option<String>,
 }
 
@@ -139,17 +140,24 @@ impl Database {
 
 impl BuildWork {
     pub fn details(&self, build: BuildSummary) -> Result<BuildDetails, sqlx::Error> {
-        let own: BTreeSet<Option<i64>> = self.outputs.iter().map(|o| o.derivation_id).collect();
-        // An output that others need is shown as an output.
-        let shared = self.shared().filter(|d| !own.contains(&Some(d.id)));
-        let shared: Vec<&Derivation> = shared.collect();
-        let outputs = self.outputs.iter().map(|output| self.output(output));
+        let shared = SharedWork::new(self)?;
+        let outputs = self.outputs.iter().enumerate().map(|(place, output)| {
+            let mut details = self.output(output)?;
+            if details.state == WorkState::Waiting {
+                details.waits_for = shared.waits_for(place);
+            }
+            Ok(details)
+        });
         Ok(BuildDetails {
             build,
             evaluation: self.evaluation,
-            shared: self.progress(&shared, None)?,
+            shared: Progress {
+                steps: Vec::new(),
+                ..self.progress(&shared.derivations(), None)?
+            },
+            shared_derivations: shared.details(self)?,
             derivations_in_caches: self.in_caches.map(Unsigned::unsigned),
-            outputs: outputs.collect::<Result<_, _>>()?,
+            outputs: outputs.collect::<Result<_, sqlx::Error>>()?,
         })
     }
 
@@ -173,7 +181,10 @@ impl BuildWork {
         details.collect::<Result<_, _>>().map(Some)
     }
 
-    fn derivation(&self, derivation: &Derivation) -> Result<DerivationDetails, sqlx::Error> {
+    pub(super) fn derivation(
+        &self,
+        derivation: &Derivation,
+    ) -> Result<DerivationDetails, sqlx::Error> {
         Ok(DerivationDetails {
             derivation: derivation.path.clone(),
             name: derivation.name.clone(),
@@ -202,7 +213,7 @@ impl BuildWork {
             .collect()
     }
 
-    fn shared(&self) -> impl Iterator<Item = &Derivation> {
+    pub(super) fn shared(&self) -> impl Iterator<Item = &Derivation> {
         self.derivations.iter().filter(|d| d.is_shared)
     }
 
@@ -227,6 +238,17 @@ impl BuildWork {
         needed.filter(|d| steps.contains(&d.step_id)).collect()
     }
 
+    /// The step and all that it waits for.
+    pub(super) fn all_steps(&self, step: i64) -> BTreeSet<i64> {
+        let (mut steps, mut next) = (BTreeSet::new(), vec![step]);
+        while let Some(step) = next.pop() {
+            if steps.insert(step) {
+                next.extend(self.inputs.get(&step).into_iter().flatten());
+            }
+        }
+        steps
+    }
+
     fn output(&self, output: &Output) -> Result<OutputDetails, sqlx::Error> {
         let needed = self.needed_by(output);
         let own = needed.iter().find(|d| Some(d.id) == output.derivation_id);
@@ -239,6 +261,7 @@ impl BuildWork {
             derivation: output.path.clone(),
             failed_derivation: own.and_then(|own| own.failed_path.clone()),
             progress: self.progress(&needed, own.map(|own| own.step_id))?,
+            waits_for: WaitsFor::default(),
         })
     }
 

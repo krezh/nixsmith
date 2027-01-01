@@ -1,0 +1,80 @@
+/* What several outputs need. */
+.shared>.cap {
+  margin: 0;
+}
+.shared>.sh {
+  width: auto;
+  min-height: 32px;
+  gap: 12px;
+  align-items: baseline;
+}
+.shared>.sh b {
+  flex: none;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+.shared>.sh span {
+  font-size: 16px;
+  color: var(--soft);
+  white-space: normal;
+}
+.shared>.sh svg {
+  align-self: center;
+}
+.shared .plate {
+  margin: 12px 0 4px;
+}
+.shared .plate>*+* {
+  margin-top: 1px;
+}
+.shared .plate>.leaves,
+.shared .plate>:empty+* {
+  margin-top: 0;
+}
+.shared small {
+  display: block;
+  line-height: 1.35;
+  color: var(--soft);
+  opacity: 1;
+}
+.shared .run small,
+.shared .done small,
+.shared .bad small {
+  color: #fff;
+  opacity: .85;
+}
+.shared .job .sh {
+  padding-block: 9px;
+}
+.shared .row {
+  align-items: center;
+}
+.shared .cells b {
+  line-height: 1.35;
+}
+.more {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.more>.sh {
+  padding: 10px 20px;
+}
+.more>.sh b {
+  flex: 0 1 auto;
+  font-weight: 600;
+}
+.more>.sh:hover {
+  background: var(--face);
+}
+.more .cells {
+  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+}
+.shared .rest {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 20px;
+  border-top: 1px solid var(--line);
+}

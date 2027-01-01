@@ -1,7 +1,8 @@
 use leptos::html;
 use leptos::prelude::*;
-use web_sys::HtmlElement;
+use web_sys::{Element, HtmlElement};
 
+use crate::size::on_resize;
 use crate::tails::{MOST_LINES, Tail};
 
 /// How far from the end someone has to be to count as reading.
@@ -57,6 +58,13 @@ pub fn LogBox(
             lines.set_scroll_top(lines.scroll_height());
         }
         now
+    });
+    // Lines need more or less room when the width changes.
+    let element = move || lines.get().map(|lines| -> Element { lines.into() });
+    on_resize(element, move |lines| {
+        if is_read.try_get_untracked() == Some(false) {
+            lines.set_scroll_top(lines.scroll_height());
+        }
     });
     let scrolled = move |_| {
         if let Some(lines) = lines.get_untracked() {

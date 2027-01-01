@@ -1,3 +1,9 @@
+@container (max-width:1140px) {
+  /* Four are two and two, not three and one. */
+  .cells:not(.pkgs, .busy, .jobs):has(>:nth-child(4):last-child) {
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  }
+}
 @container (max-width:820px) {
   .logw {
     grid-template-columns: minmax(0, 1fr);
@@ -23,11 +29,21 @@
   .tree>li {
     padding-left: 0;
   }
-  .tree>li>.cap {
+  .tree>li>.cap,
+  .shared>.cap,
+  .shared>.sh {
     padding-left: 72px;
   }
   .cached>.sh {
     padding-left: 72px;
+  }
+  .shared>.sh {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .shared>.sh span {
+    order: 1;
+    flex: 1 0 100%;
   }
   .cached>.sh b {
     flex: 1 1 auto;

@@ -1,4 +1,4 @@
-use nixsmith_core::views::{BuildSummary, OutputCounts, Progress};
+use nixsmith_core::views::{BuildSummary, OutputCounts, Progress, WaitsFor};
 
 use super::*;
 
@@ -12,6 +12,7 @@ fn output(attribute: &str, state: WorkState) -> OutputDetails {
         derivation: None,
         failed_derivation: None,
         progress: Progress::default(),
+        waits_for: WaitsFor::default(),
     }
 }
 
@@ -37,6 +38,7 @@ fn details(state: BuildState, outputs: Vec<OutputDetails>) -> BuildDetails {
         },
         evaluation: None,
         shared: Progress::default(),
+        shared_derivations: Vec::new(),
         derivations_in_caches: None,
         outputs,
     }

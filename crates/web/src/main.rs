@@ -2,6 +2,7 @@
 
 mod api;
 mod app;
+mod arrange;
 mod clock;
 mod connection;
 mod day;
@@ -13,6 +14,7 @@ mod parts;
 mod screen;
 mod shown_state;
 mod size;
+mod spring;
 mod tails;
 mod viewer;
 

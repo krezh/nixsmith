@@ -70,29 +70,45 @@ pub fn failures(
     }
     let causes = causes.into_iter().map(|(output, names)| {
         let details = &output.details;
-        let failed = details.failed_derivation.as_deref();
-        let log = failed.map(|failed| {
-            let href = context.log_page(Some(&details.attribute), Some(failed));
-            view! { <a class="whole" href=href>"Whole log"</a> }
-        });
-        let (build, started_at) = (context.build.get(), context.started_at.get());
-        let end = failed.map(|failed| context.log_ends.read(build, started_at, failed));
         let whole_reason = details.reason.clone().unwrap_or_default();
-        let text = move || {
-            let end = end.as_ref().map(|end| end.get());
-            let end = end.filter(|end| !end.is_empty());
-            let text = end.unwrap_or_else(|| whole_reason.clone());
-            (!text.is_empty()).then(|| view! { <pre>{lines(&text)}</pre> })
+        let log = match &details.failed_derivation {
+            Some(failed) => {
+                log_end(context, Some(&details.attribute), failed, whole_reason).into_any()
+            }
+            None => text(&whole_reason).into_any(),
         };
         view! {
             <div class="why">
                 <p><b>{names.join(", ")}</b>" "{reason(details)}</p>
-                {text}
                 {log}
             </div>
         }
     });
     causes.collect_view()
+}
+
+/// The last lines of a log, and where all of it is. `otherwise` is shown if there are none.
+pub fn log_end(
+    context: Context,
+    output: Option<&str>,
+    derivation: &str,
+    otherwise: String,
+) -> impl IntoView + use<> {
+    let href = context.log_page(output, Some(derivation));
+    let (build, started_at) = (context.build.get(), context.started_at.get());
+    let end = context.log_ends.read(build, started_at, derivation);
+    let end = move || {
+        let end = end.get();
+        text(if end.is_empty() { &otherwise } else { &end })
+    };
+    view! {
+        {end}
+        <a class="whole" href=href>"Whole log"</a>
+    }
+}
+
+fn text(text: &str) -> Option<impl IntoView + use<>> {
+    (!text.is_empty()).then(|| view! { <pre>{lines(text)}</pre> })
 }
 
 /// Differences are colored if it looks like one.

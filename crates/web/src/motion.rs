@@ -55,12 +55,17 @@ pub fn moving(change: impl FnOnce() + 'static) {
 
 /// Nothing if the browser cannot do it, or the reader does not want it.
 fn start_function() -> Option<Function> {
-    let calm = window().match_media("(prefers-reduced-motion:reduce)");
-    if calm.ok().flatten().is_some_and(|calm| calm.matches()) || document().hidden() {
+    if is_calm() {
         return None;
     }
     let start = Reflect::get(&document(), &"startViewTransition".into());
     start.ok()?.dyn_into().ok()
+}
+
+/// The reader does not want anything to move, or cannot see it.
+pub fn is_calm() -> bool {
+    let calm = window().match_media("(prefers-reduced-motion:reduce)");
+    calm.ok().flatten().is_some_and(|calm| calm.matches()) || document().hidden()
 }
 
 fn name(is_moving: bool) {

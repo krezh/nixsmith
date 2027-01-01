@@ -13,7 +13,8 @@ mod viewer;
 
 pub use build::{BuildPage, BuildRef, BuildState, BuildSummary, OutputCounts, RefKind, StartBuild};
 pub use build_details::{
-    BuildDetails, DerivationDetails, OutputDetails, Period, PodDetails, Progress, WorkState,
+    BuildDetails, DerivationDetails, OutputDetails, Period, PodDetails, Progress, SharedDerivation,
+    WaitsFor, WorkState,
 };
 pub use cache::{CacheDetails, PushedName};
 pub use log::{LogLines, StepLines};

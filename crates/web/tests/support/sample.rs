@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use nixsmith_core::views::{
     Activity, BuildBar, BuildDetails, BuildRef, BuildState, BuildSummary, CacheDetails,
     DerivationDetails, Me, OutputCounts, OutputDetails, Period, PodDetails, Progress, PushedName,
-    RefKind, RepoList, RepoProblem, RepoSummary, WorkState,
+    RefKind, RepoList, RepoProblem, RepoSummary, WaitsFor, WorkState,
 };
 
 use super::world::{Log, World};
@@ -40,6 +40,8 @@ pub fn named(name: &str) -> World {
         "one" => one_system(),
         "busy" => busy(),
         "cached" => cached(),
+        "sharing" => super::sharing::sharing(),
+        "unshared" => super::sharing::broken(),
         _ => full(),
     }
 }
@@ -58,7 +60,7 @@ pub fn nobody() -> Me {
     }
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     now.as_secs().cast_signed()
 }
@@ -545,6 +547,7 @@ fn output(attribute: &str, state: WorkState) -> OutputDetails {
         derivation: Some(recipe(attribute)),
         failed_derivation: None,
         progress: Progress::default(),
+        waits_for: WaitsFor::default(),
     }
 }
 
@@ -625,6 +628,7 @@ fn details() -> BuildDetails {
             period: period(82 * MINUTE, 15 * MINUTE).unwrap(),
             ..Progress::default()
         },
+        shared_derivations: Vec::new(),
         derivations_in_caches: Some(6212),
         outputs,
     }
