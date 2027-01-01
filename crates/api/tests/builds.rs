@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use nixsmith_core::views::{
     BuildDetails, BuildPage, BuildState, BuildSummary, CacheDetails, DerivationDetails, Me,
-    RepoList,
+    RepoList, WorkState,
 };
 use reqwest::{Method, StatusCode};
 use serde_json::json;
@@ -188,6 +188,18 @@ async fn an_output_that_others_need_is_shown_once(pool: PgPool) {
         .unwrap();
     let details: BuildDetails = site.read(&path, Some(VISITOR)).await;
     assert_eq!((details.shared.total, details.outputs.len()), (1, 1));
+    let shared = &details.shared_derivations;
+    assert_eq!((shared.len(), &shared[0].needed_by), (1, &vec![0]));
+    assert_eq!(shared[0].details.state, WorkState::Waiting);
+    let waits_for = &details.outputs[0].waits_for;
+    let recipe = support::site::recipe("shared").to_string();
+    assert_eq!((waits_for.total, &waits_for.first), (1, &vec![recipe]));
+
+    site.finish(site.shared_step).await;
+    let details: BuildDetails = site.read(&path, Some(VISITOR)).await;
+    assert_eq!(details.outputs[0].waits_for.total, 0);
+    let state = details.shared_derivations[0].details.state;
+    assert_eq!(state, WorkState::Succeeded);
     assert_eq!(details.outputs[0].progress.total, 1);
 }
 

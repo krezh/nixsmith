@@ -14,7 +14,7 @@ async fn everything_about_a_running_build() {
         "39 of 43 outputs built, 1 failed, running for 1 h 24 min",
         "a41f09c on main, pushed by alex",
         "2 min, 6,212 derivations came from caches",
-        "421 built in 1 h 7 min. Several outputs need them",
+        "421 built in 1 h 7 min",
         "2 building, 1 waiting, 1 built",
         "NixOS 26.11, 15 Dec",
         "352 of 361 built",

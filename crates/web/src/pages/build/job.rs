@@ -1,126 +1,132 @@
 use gloo_timers::callback::Timeout;
 use leptos::prelude::*;
-use nixsmith_core::views::WorkState;
-use nixsmith_core::words::stopwatch;
 
-use super::cell::system_name;
 use super::context::Context;
-use super::outputs::Named;
-use super::texts::state_text;
-use crate::clock::use_clock;
+use super::slots::{End, Slots};
+use crate::arrange::Arranger;
 use crate::parts::{LogBox, chevron, fold};
+use crate::shown_state::Look;
 
-/// How long a finished output stays where it was, in milliseconds.
-const LINGER: u32 = 1300;
+/// How long something that is finished stays where it was, in milliseconds.
+const LINGER: u32 = 1500;
 
-/// An output other than a NixOS system that is being built, or was. `settle` is called when it has
-/// been finished for a moment and nobody reads its log.
-pub fn job(
-    context: Context,
-    output: Memo<Named>,
-    settle: impl Fn() + Clone + Send + Sync + 'static,
-) -> impl IntoView {
-    let first = output.get_untracked();
-    let attribute = first.details.attribute.clone();
-    let is_running = Memo::new(move |_| output.read().is_running());
-    let is_open = RwSignal::new(is_running.get_untracked());
-    let is_read = RwSignal::new(false);
-    // What is being built for it now, which can be something that it needs.
-    let step = Memo::new(move |previous: Option<&Option<String>>| {
-        let details = &output.read().details;
-        let steps = details.progress.steps.iter();
-        let running = steps.filter(|step| step.state == WorkState::Building);
-        let running: Vec<&String> = running.map(|step| &step.derivation).collect();
-        let previous = previous.and_then(Option::as_ref);
-        match details.state {
-            WorkState::Building => {
-                let same = running.iter().find(|step| Some(**step) == previous);
-                same.or(running.first()).copied().or(previous).cloned()
-            }
-            _ => details.derivation.clone(),
-        }
-    });
+/// Something that is being built, or was.
+pub struct Job {
+    /// Which one it is on this page.
+    pub key: String,
+    pub name: String,
+    /// The name, with what belongs to it.
+    pub title: AnyView,
+    pub look: Memo<Look>,
+    pub time: Memo<String>,
+    /// The derivation with the log. Nothing if it waits for something.
+    pub log: Memo<Option<String>>,
+    pub output: Option<String>,
+}
+
+/// A cell with a log. Those in `slots` are open, and leave when they have been finished for a
+/// moment and nobody reads their log.
+pub fn job(context: Context, arranger: Arranger, slots: Option<Slots>, job: Job) -> impl IntoView {
+    let Job {
+        key,
+        name,
+        title,
+        look,
+        time,
+        log,
+        output,
+    } = job;
+    let is_running = Memo::new(move |_| look.get() == Look::Running);
+    let is_closed = slots.is_some_and(|slots| slots.is_closed(&key));
+    let is_open = RwSignal::new(is_running.get_untracked() && !is_closed);
+    let is_scrolled = RwSignal::new(false);
+    let is_read = Memo::new(move |_| is_scrolled.get() && is_open.get());
     let has_ended = RwSignal::new(false);
     Effect::new(move |was: Option<bool>| {
         let now = is_running.get();
         if let Some(was) = was.filter(|was| *was != now) {
             has_ended.set(was);
             if now {
-                is_open.set(true);
+                arranger.change(move || is_open.set(true));
             }
         }
         now
     });
-    Effect::new(move |_| {
-        if !has_ended.get() || is_read.get() {
-            return;
-        }
-        let settle = settle.clone();
-        let end = move || {
-            let is_read = is_read.try_get_untracked().unwrap_or(true);
-            if !is_read && has_ended.try_get_untracked() == Some(true) {
-                has_ended.set(false);
-                is_open.set(false);
-                settle();
+    if let Some(slots) = slots {
+        let key = key.clone();
+        Effect::new(move |_| {
+            if !has_ended.get() {
+                return;
             }
-        };
-        Timeout::new(LINGER, end).forget();
-    });
-    let toggle = move |_| {
-        if !is_open.get_untracked()
-            && !is_running.get_untracked()
-            && let Some(step) = step.get_untracked()
-        {
-            context.tails.read(context.build.get_untracked(), &step);
-        }
-        is_open.update(|is_open| *is_open = !*is_open);
-    };
-    let clock = use_clock();
-    let time = Memo::new(move |_| {
-        let details = &output.read().details;
-        match details.progress.period.started_at {
-            Some(start) if is_running.get() => clock.text(move |now| stopwatch(now - start)).get(),
-            _ => state_text(details),
-        }
-    });
-    let log = {
-        let (name, attribute) = (first.name.clone(), attribute.clone());
-        move || {
-            let (name, attribute) = (name.clone(), attribute.clone());
-            move || {
-                let Some(step) = step.get() else {
-                    return view! { <p class="lines">"Waiting for what it needs"</p> }.into_any();
-                };
-                is_read.set(false);
-                let nothing = move || match is_running.get() {
-                    true => "No output yet",
-                    false => "It printed nothing",
-                };
-                view! {
-                    <LogBox
-                        tail=context.tails.of(&step)
-                        name=name.clone()
-                        href=context.log_page(Some(&attribute), Some(&step))
-                        nothing=Signal::derive(nothing)
-                        is_read=is_read
-                    />
+            if is_read.get() {
+                return slots.end(&key, End::Read);
+            }
+            let key = key.clone();
+            let end = move || {
+                let is_read = is_read.try_get_untracked().unwrap_or(true);
+                if !is_read && has_ended.try_get_untracked() == Some(true) {
+                    has_ended.set(false);
+                    slots.end(&key, End::Settled);
                 }
-                .into_any()
+            };
+            Timeout::new(LINGER, end).forget();
+        });
+    }
+    let toggle = {
+        let key = key.clone();
+        move |_| {
+            let is_opened = !is_open.get_untracked();
+            if is_opened
+                && !is_running.get_untracked()
+                && let Some(log) = log.get_untracked()
+            {
+                context.tails.read(context.build.get_untracked(), &log);
             }
+            if let Some(slots) = slots {
+                slots.set_open(&key, is_opened);
+            }
+            arranger.change(move || is_open.set(is_opened));
         }
+    };
+    let content = move || {
+        let (name, output) = (name.clone(), output.clone());
+        move || {
+            let Some(log) = log.get() else {
+                return view! { <p class="lines">"Waiting for what it needs"</p> }.into_any();
+            };
+            is_scrolled.set(false);
+            let nothing = move || match is_running.get() {
+                true => "No output yet",
+                false => "It printed nothing",
+            };
+            view! {
+                <LogBox
+                    tail=context.tails.of(&log)
+                    name=name.clone()
+                    href=context.log_page(output.as_deref(), Some(&log))
+                    nothing=Signal::derive(nothing)
+                    is_read=is_scrolled
+                />
+            }
+            .into_any()
+        }
+    };
+    // Both in one, because a new color would take away the other.
+    let class = move || {
+        let open = if is_open.get() { " open" } else { "" };
+        format!("cell job {}{open}", look.get().class())
     };
     view! {
         <li
-            class=move || format!("cell job {}", output.read().look().class())
-            class:open=is_open
-            data-moves=attribute
+            class=class
+            data-moves=key
         >
             <button class="sh" aria-expanded=move || is_open.get().to_string() on:click=toggle>
-                <b>{first.name.clone()}{system_name(&first)}</b>
+                <b>{title}</b>
                 <span>{time}</span>
                 {chevron()}
             </button>
-            {fold(move || is_open.get(), log)}
+            {fold(move || is_open.get(), content)}
         </li>
     }
 }

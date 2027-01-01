@@ -26,6 +26,9 @@
   overflow: visible;
   pointer-events: none;
 }
+.tree .plate {
+  position: relative;
+}
 .net path {
   fill: none;
   stroke: var(--dim);

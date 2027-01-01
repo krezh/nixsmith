@@ -4,4 +4,5 @@
 pub mod browser;
 pub mod sample;
 pub mod server;
+pub mod sharing;
 pub mod world;

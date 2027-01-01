@@ -69,8 +69,8 @@ impl Named {
     }
 }
 
-/// Those with this text in their name. What needs attention comes first.
-pub fn outputs(details: &BuildDetails, find: &str) -> Vec<Named> {
+/// In the order of the server.
+pub fn named(details: &BuildDetails) -> Vec<Named> {
     let names = details.outputs.iter();
     let names: Vec<OutputName> = names.map(|o| OutputName::read(&o.attribute)).collect();
     let systems: BTreeSet<&str> = names.iter().filter_map(|n| n.system.as_deref()).collect();
@@ -82,7 +82,13 @@ pub fn outputs(details: &BuildDetails, find: &str) -> Vec<Named> {
         system: name.system.clone().filter(|_| has_several),
         kind: Kind::of(name),
     });
-    let mut found: Vec<Named> = all
+    all.collect()
+}
+
+/// Those with this text in their name. What needs attention comes first.
+pub fn outputs(details: &BuildDetails, find: &str) -> Vec<Named> {
+    let mut found: Vec<Named> = named(details)
+        .into_iter()
         .filter(|named| named.details.attribute.to_lowercase().contains(find))
         .collect();
     found.sort_by_key(|named| match named.look() {

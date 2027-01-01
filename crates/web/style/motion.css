@@ -1,0 +1,67 @@
+/* A list whose items are on their way to their new places. */
+[data-arranged] {
+  position: relative;
+}
+[data-moving][data-arranged] {
+  display: block;
+  overflow: hidden;
+}
+[data-moving]>li {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  overflow: hidden;
+  z-index: 1;
+}
+[data-moving]>[data-front] {
+  z-index: 2;
+}
+.job>.fold {
+  transition: none;
+}
+[data-moving]>.job>.fold {
+  background: var(--dark);
+}
+[data-moving]>.job>.fold>div {
+  width: var(--log-width);
+  border-color: transparent;
+}
+.job[data-shut]>.fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+/* One item pushes out another. */
+.cells.leaves {
+  position: absolute;
+  display: block;
+  margin: 0;
+  pointer-events: none;
+}
+.leaves>li {
+  height: 100%;
+  animation: leave .52s cubic-bezier(.3, .7, .2, 1) forwards;
+}
+[data-enters] {
+  animation: enter .52s cubic-bezier(.3, .7, .2, 1);
+}
+@keyframes leave {
+  from {
+    translate: 0 0;
+    clip-path: inset(0);
+  }
+  to {
+    translate: 0 -100%;
+    clip-path: inset(100% 0 0 0);
+  }
+}
+@keyframes enter {
+  from {
+    translate: 0 100%;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    translate: 0 0;
+    clip-path: inset(0);
+  }
+}

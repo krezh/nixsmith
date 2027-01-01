@@ -35,7 +35,9 @@ pub fn system(context: Context, output: &Named) -> impl IntoView + use<> {
 /// Any other output that has no log to show.
 pub fn plain(output: &Named) -> impl IntoView + use<> {
     let text = match output.look() {
-        Look::Waiting if output.kind == Kind::Package => "Waiting".into(),
+        Look::Waiting if output.kind == Kind::Package && output.details.waits_for.total == 0 => {
+            "Waiting".into()
+        }
         _ => state_text(&output.details),
     };
     view! {

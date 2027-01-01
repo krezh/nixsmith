@@ -14,11 +14,27 @@ pub fn took(what: &str, period: Period) -> String {
 pub fn state_text(output: &OutputDetails) -> String {
     match output.state {
         WorkState::Succeeded => took("Built", output.progress.period),
+        WorkState::Waiting if output.waits_for.total > 0 => {
+            let first = output.waits_for.first.iter();
+            let first: Vec<&str> = first.map(|path| without_version(path)).collect();
+            let total = usize::try_from(output.waits_for.total).unwrap_or(usize::MAX);
+            format!("Waiting for {}", several(&first, total))
+        }
         WorkState::Waiting => "Waiting for a pod".into(),
         WorkState::DependencyFailed if let Some(path) = &output.failed_derivation => {
             format!("Not built, {} failed", without_version(path))
         }
         state => work_state(state).into(),
+    }
+}
+
+/// Such as `mars, venus and 3 more`. `names` has at least the first three of them.
+pub fn several(names: &[impl AsRef<str>], total: usize) -> String {
+    let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
+    match names.as_slice() {
+        [first, second, ..] if total > 3 => format!("{first}, {second} and {} more", total - 2),
+        [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
+        names => names.join(", "),
     }
 }
 

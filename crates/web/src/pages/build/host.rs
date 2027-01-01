@@ -63,7 +63,7 @@ pub fn host(
         move || {
             is_open
                 .get()
-                .then(|| steps(context, Some(attribute.clone()), progress))
+                .then(|| steps(context, attribute.clone(), progress))
         }
     };
     view! {

@@ -20,8 +20,8 @@ const MOST_EARLIER: u64 = 200;
 /// How long the log of a finished step stays open, in milliseconds.
 const LINGER: u32 = 900;
 
-/// The steps of an output, or those that several outputs share.
-pub fn steps(context: Context, output: Option<String>, progress: Memo<Progress>) -> impl IntoView {
+/// The steps of an output.
+pub fn steps(context: Context, output: String, progress: Memo<Progress>) -> impl IntoView {
     // Those that someone has opened or closed do not go away.
     let touched = RwSignal::new(BTreeSet::<String>::new());
     let earlier = RwSignal::new(None::<Vec<DerivationDetails>>);
@@ -55,10 +55,11 @@ pub fn steps(context: Context, output: Option<String>, progress: Memo<Progress>)
             1 => "1 earlier step".to_owned(),
             _ => format!("{count} earlier steps"),
         };
-        let Some(output) = output.clone().filter(|_| count <= MOST_EARLIER) else {
-            let href = context.log_page(output.as_deref(), None);
+        if count > MOST_EARLIER {
+            let href = context.log_page(Some(&output), None);
             return Some(view! { <a class="old" href=href>{text}</a> }.into_any());
-        };
+        }
+        let output = output.clone();
         let load = move |_| {
             let build = context.build.get_untracked();
             let path = format!("builds/{build}/derivations?output={}", escape(&output));
@@ -113,7 +114,7 @@ fn list(
 
 fn row(
     context: Context,
-    output: Option<String>,
+    output: String,
     step: Memo<DerivationDetails>,
     touched: RwSignal<BTreeSet<String>>,
 ) -> impl IntoView {
@@ -187,7 +188,7 @@ fn row(
                 <LogBox
                     tail=context.tails.of(&derivation)
                     name=name.clone()
-                    href=context.log_page(output.as_deref(), Some(&derivation))
+                    href=context.log_page(Some(&output), Some(&derivation))
                     nothing=Signal::derive(nothing)
                     is_read=is_read
                 />
