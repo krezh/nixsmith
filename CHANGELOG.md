@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.3.0](https://github.com/krezh/nixsmith/compare/0.2.0...0.3.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **eval:** Outputs that are not packages now fail instead of being ignored. acceptFlakeConfig only uses caches, their keys, experimental features and allow-import-from-derivation from the nixConfig of a flake.
+
+### Features
+
+* **eval:** evaluate with evix and cache flake inputs ([7209a2e](https://github.com/krezh/nixsmith/commit/7209a2eebc3e0902e675a02506d0ae47272b4a01))
+
+
+### Bug Fixes
+
+* **cargo:** update rust crate thiserror (2.0.28 ➔ 2.0.29) ([#14](https://github.com/krezh/nixsmith/issues/14)) ([cb0ba66](https://github.com/krezh/nixsmith/commit/cb0ba664cac59fe397e1d4cbec41519b10090adc))
+* **cargo:** update rust crate thiserror (2.0.29 ➔ 2.0.30) ([#17](https://github.com/krezh/nixsmith/issues/17)) ([6998e28](https://github.com/krezh/nixsmith/commit/6998e28aa1a86f10b6cf8788ccd313519070f861))
+
+
+### Documentation
+
+* keep AGENTS.md to what applies to everyone ([b300106](https://github.com/krezh/nixsmith/commit/b300106d8369be94c9b971ec92a9fc5cef321b28))
+
+
+### Miscellaneous Chores
+
+* **nix:** lock file maintenance flake.lock ([#16](https://github.com/krezh/nixsmith/issues/16)) ([bc61913](https://github.com/krezh/nixsmith/commit/bc61913b1f2d0323ee68d9037fa0ebac48a0999e))
+* **nix:** lock file maintenance flake.lock ([#18](https://github.com/krezh/nixsmith/issues/18)) ([59e30f1](https://github.com/krezh/nixsmith/commit/59e30f12e33da322909efde2b2b92011dfd57472))
+
+
+### Continuous Integration
+
+* keep the vendored bindings' version and finish renaming the input ([f23bc1c](https://github.com/krezh/nixsmith/commit/f23bc1cd0df93e90b4ecb3f3e742c661c8ff0826))
+* leave the version of the vendored bindings alone in releases ([2c6664d](https://github.com/krezh/nixsmith/commit/2c6664d359ac7897aac569005a9dd9bec699319a))
+
 ## [0.2.0](https://github.com/krezh/nixsmith/compare/0.1.0...0.2.0) (2026-12-31)
 
 
