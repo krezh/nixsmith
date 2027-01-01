@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sqlx::postgres::{PgListener, PgPool, PgPoolOptions};
-use sqlx::{AssertSqlSafe, query, query_scalar};
+use sqlx::{AssertSqlSafe, ConnectOptions, query, query_scalar};
 
 use crate::Database;
 
@@ -47,6 +47,8 @@ impl Database {
             .max_lifetime(None)
             .idle_timeout(None);
         let settings = self.pool().connect_options().as_ref().clone();
+        // Otherwise it warns about every wait, because that is a slow statement.
+        let settings = settings.disable_statement_logging();
         let pool = options.connect_with(settings).await?;
         let mut connection = PgListener::connect_with(&pool).await?;
         connection.eager_reconnect(false);
