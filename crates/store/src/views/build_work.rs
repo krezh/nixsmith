@@ -9,6 +9,9 @@ use sqlx::{FromRow, query_as};
 use super::decode::{Unsigned, decode};
 use crate::Database;
 
+/// How many finished steps are shown next to those that are being built.
+const LAST_STEPS: usize = 10;
+
 /// Everything that belongs to one build. After a retry, several steps can have the same
 /// derivation, and then only the newest is here.
 #[derive(Clone, Debug, Default)]
@@ -163,17 +166,37 @@ impl BuildWork {
                 self.needed_by(output)
             }
         };
-        let details = derivations.into_iter().map(|derivation| {
-            Ok(DerivationDetails {
-                derivation: derivation.path.clone(),
-                name: derivation.name.clone(),
-                state: decode(&derivation.state)?,
-                node: self.last_pod(derivation.step_id).and_then(|pod| pod.node),
-                started_at: derivation.started_at,
-                finished_at: derivation.finished_at,
-            })
-        });
+        let details = derivations.into_iter().map(|found| self.derivation(found));
         details.collect::<Result<_, _>>().map(Some)
+    }
+
+    fn derivation(&self, derivation: &Derivation) -> Result<DerivationDetails, sqlx::Error> {
+        Ok(DerivationDetails {
+            derivation: derivation.path.clone(),
+            name: derivation.name.clone(),
+            state: decode(&derivation.state)?,
+            node: self.last_pod(derivation.step_id).and_then(|pod| pod.node),
+            started_at: derivation.started_at,
+            finished_at: derivation.finished_at,
+        })
+    }
+
+    fn steps(&self, derivations: &[&Derivation]) -> Result<Vec<DerivationDetails>, sqlx::Error> {
+        let (mut finished, mut running) = (Vec::new(), Vec::new());
+        for derivation in derivations {
+            match decode(&derivation.state)? {
+                WorkState::Succeeded | WorkState::Failed => finished.push(*derivation),
+                WorkState::Building => running.push(*derivation),
+                _ => {}
+            }
+        }
+        finished.sort_by_key(|derivation| derivation.finished_at);
+        running.sort_by_key(|derivation| derivation.started_at);
+        let last = finished.split_off(finished.len().saturating_sub(LAST_STEPS));
+        let steps = last.into_iter().chain(running);
+        steps
+            .map(|derivation| self.derivation(derivation))
+            .collect()
     }
 
     fn shared(&self) -> impl Iterator<Item = &Derivation> {
@@ -224,6 +247,7 @@ impl BuildWork {
     ) -> Result<Progress, sqlx::Error> {
         let mut progress = Progress {
             total: derivations.len() as u64,
+            steps: self.steps(derivations)?,
             ..Progress::default()
         };
         let mut is_finished = true;

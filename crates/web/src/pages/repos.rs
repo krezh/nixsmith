@@ -1,13 +1,19 @@
 use leptos::prelude::*;
-use nixsmith_core::views::{Activity, BuildBar, RepoList, RepoSummary};
-use nixsmith_core::words::{count, newest, title};
+use nixsmith_core::views::{Activity, BuildState, BuildSummary, RepoList, RepoSummary};
+use nixsmith_core::words::{ago, build_state, count, duration, newest, title};
 
+use super::curve::curve;
 use crate::api::escape;
 use crate::clock::use_clock;
 use crate::live::{Loaded, Phase, live};
-use crate::parts::{Copy, Section, band, blank, each, loading, no_answer, page, set_title, state};
-use crate::shown_state::{Look, Shown};
+use crate::parts::{
+    Copy, Section, band, blank, commit_title, each, loading, no_answer, page, set_title,
+};
+use crate::shown_state::Shown as _;
 use crate::viewer::use_viewer;
+
+/// How many builds are in the picture of a repo.
+const MOST_BUILDS: usize = 18;
 
 const EXAMPLE: &str = "apiVersion: nixsmith.dev/v1alpha1
 kind: Repository
@@ -107,60 +113,80 @@ fn rows(list: Memo<RepoList>) -> impl IntoView {
     let rows = each(
         move || list.read().repos.clone(),
         |repo| repo.name.clone(),
-        |repo| view! { <li>{move || row(repo.get())}</li> },
+        plate,
     );
-    view! {
-        <ul class="rows">{rows}</ul>
-        <p class="soft legend">
-            "Each bar is a build of the main branch, newest on the right. The higher, the longer it took."
-        </p>
-    }
+    view! { <ul class="repos">{rows}</ul> }
 }
 
-fn row(repo: RepoSummary) -> impl IntoView {
+fn plate(repo: Memo<RepoSummary>) -> impl IntoView {
+    let RepoSummary { name, .. } = repo.get_untracked();
+    let place = move || {
+        let repo = repo.read();
+        let place = [repo.host.clone(), repo.default_branch.clone()];
+        place.into_iter().flatten().collect::<Vec<_>>().join(", ")
+    };
     let clock = use_clock();
-    let place = [repo.host.clone(), repo.default_branch.clone()];
-    let place: Vec<String> = place.into_iter().flatten().collect();
-    let newest = match repo.newest {
+    let last = move || match repo.get().newest {
         Some(build) => {
-            let (look, name) = build.state.shown();
             let title = title(&build);
-            let text = clock.text(move |now| newest(&build, now));
+            let look = build.state.shown().0.class();
+            let text = clock.text(move |now| last_build(&build, now));
             view! {
-                <span>
-                    {state(look, name)}<br />
-                    <span class="soft">{title}<br />{text}</span>
-                </span>
+                <span class="t">{commit_title(&title)}</span>
+                <span class=format!("result {look}")>{text}</span>
             }
             .into_any()
         }
         None => view! { <span class="soft">"No builds yet"</span> }.into_any(),
     };
-    let link = format!("/repos/{}", escape(&repo.name));
+    let history = Memo::new(move |_| {
+        let bars = &repo.read().history;
+        bars[bars.len().saturating_sub(MOST_BUILDS)..].to_vec()
+    });
+    let has_history = Memo::new(move |_| !history.read().is_empty());
+    let route = move || {
+        has_history.get().then(|| {
+            let legend = move || match history.read().len() {
+                1 => "The last build.".into(),
+                count => {
+                    format!("The last {count} builds. The higher, the longer it took.")
+                }
+            };
+            view! {
+                {curve(history)}
+                <span class="soft">{legend}</span>
+            }
+        })
+    };
+    let problem = move || {
+        let problem = repo.read().problem.is_some();
+        problem.then(|| view! { <p class="trouble">"New pushes do not arrive."</p> })
+    };
+    let href = format!("/repos/{}", escape(&name));
     view! {
-        <a class="row repo" href=link>
-            <span class="t">{repo.name}<small>{place.join(", ")}</small></span>
-            {newest}
-            {history(repo.history, repo.default_branch.unwrap_or_default())}
-        </a>
+        <li class="plate">
+            <a class="repo" href=href>
+                <div class="top">
+                    <div><h2>{name}</h2><div class="soft">{place}</div></div>
+                    <div>{last}</div>
+                </div>
+                {problem}
+                {route}
+            </a>
+        </li>
     }
 }
 
-fn history(bars: Vec<BuildBar>, branch: String) -> impl IntoView {
-    let now = use_clock().now_once();
-    let length = |bar: &BuildBar| (bar.finished_at.unwrap_or(now) - bar.started_at).max(0);
-    let longest = bars.iter().map(length).max().unwrap_or(0).max(1);
-    let looks: Vec<(Look, i64)> = bars
-        .iter()
-        .map(|bar| (bar.state.shown().0, 18 + 80 * length(bar) / longest))
-        .collect();
-    let failed = looks.iter().filter(|(look, _)| *look == Look::Bad).count();
-    let label = format!(
-        "Last {} of {branch}, {failed} failed. Height is duration",
-        count(bars.len() as u64, "build"),
-    );
-    let bars = looks.into_iter().map(|(look, height)| {
-        view! { <i class=look.class() style=format!("height:{height}%")></i> }
-    });
-    view! { <span class="hist" role="img" aria-label=label>{bars.collect_view()}</span> }
+/// Such as `Built in 9 min, 40 min ago`.
+fn last_build(build: &BuildSummary, now: i64) -> String {
+    let Some(finished) = build.finished_at else {
+        return newest(build, now);
+    };
+    let length = duration(finished - build.started_at);
+    let result = match build.state {
+        BuildState::Succeeded => format!("Built in {length}"),
+        BuildState::Failed => format!("Failed after {length}"),
+        state => build_state(state).into(),
+    };
+    format!("{result}, {}", ago(now - finished))
 }

@@ -60,7 +60,7 @@ fn every_state_of_a_build_has_a_status() {
         (
             build(BuildState::Evaluating, 0, 0),
             StatusState::Pending,
-            "Reading the flake",
+            "Evaluating the flake",
         ),
         // Says nothing about how many are built already.
         (

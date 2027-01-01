@@ -1,11 +1,4 @@
 @container (max-width:820px) {
-  .repo {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .repo .hist {
-    grid-column: 1/-1;
-    height: 28px;
-  }
   .logw {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -13,72 +6,109 @@
   .cache {
     grid-template-columns: minmax(0, 1fr);
   }
-  .bld {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .bld .st {
-    order: -2;
-  }
-  .bld .num {
-    order: -1;
-  }
-  .bld .t,
-  .bld .ref {
-    grid-column: 1/-1;
-  }
 }
-@container (max-width:560px) {
-  nav a {
-    padding: 0 9px;
+@container (max-width:700px) {
+  nav {
+    gap: 18px;
   }
   nav .logo span {
     display: none;
   }
-  .track > li {
-    padding-left: 78px;
+  .find {
+    flex-wrap: wrap;
   }
-  .lead {
-    width: 74px;
+  .find input {
+    flex-basis: 200px;
   }
-  .br {
-    width: 62px;
+  .tree>li {
+    padding-left: 0;
   }
-  .gh .n {
-    padding-left: 4px;
+  .tree>li>.cap {
+    padding-left: 72px;
+  }
+  .tree>.none {
+    padding-left: 72px;
+  }
+  /* The lines go behind the plates, which are as wide as the screen. */
+  .net {
+    z-index: 0;
+  }
+  .tree .plate {
+    position: relative;
+    z-index: 1;
+  }
+  .steps {
+    padding-inline: 16px;
+  }
+  .host.open .me {
+    padding: 20px 20px 16px;
+  }
+  .host.open .top b {
+    font-size: 28px;
+  }
+  .host.open .pc {
+    font-size: 48px;
+  }
+  .host .row {
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+  .log li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 80px;
+    padding-right: 14px;
+  }
+  .rail {
+    left: 12px;
+  }
+  .num {
+    grid-column: 2;
+  }
+  .num.length {
+    display: none;
   }
   .repo {
-    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 16px;
   }
+  .repo h2 {
+    font-size: 32px;
+  }
+  .curve path {
+    stroke-width: 5;
+  }
+  .curve .stop {
+    width: 14px;
+    height: 14px;
+    border-width: 4px;
+  }
+  .curve span:last-child .stop {
+    width: 20px;
+    height: 20px;
+    border-width: 5px;
+  }
+}
+@container (max-width:560px) {
   .login {
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
   }
-  .head {
-    padding-block: 18px 24px;
+  .head .acts {
+    flex: 1 1 100%;
   }
   .acts .btn {
     flex: 1;
     justify-content: center;
   }
-  .head .acts {
-    flex: 1 1 100%;
-  }
-  .built {
-    grid-template-columns: minmax(0, 1fr);
-  }
   #lines u {
     width: 44px;
     padding-right: 10px;
   }
-  .det,
-  .out,
-  .built {
-    padding-inline: 4px;
-  }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
+@media (prefers-reduced-motion:reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none!important;
+    transition: none!important;
   }
 }

@@ -1,3 +1,5 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -23,9 +25,29 @@ static FREE: Semaphore = Semaphore::const_new(6);
 pub struct Browser {
     pub server: Server,
     pub client: Client,
+    /// Where the driver listens.
+    driver_address: String,
+    session: String,
     _permit: SemaphorePermit<'static>,
     /// Ends when it is dropped.
     _driver: Child,
+}
+
+/// Without this, the browser of a test that fails would stay open after its driver ended.
+impl Drop for Browser {
+    fn drop(&mut self) {
+        let Ok(mut driver) = TcpStream::connect(&self.driver_address) else {
+            return;
+        };
+        let request = format!(
+            "DELETE /session/{} HTTP/1.1\r\nHost: {}\r\n\r\n",
+            self.session, self.driver_address
+        );
+        // The answer comes when the browser is closed. The driver leaves the connection open.
+        if driver.write_all(request.as_bytes()).is_ok() {
+            let _ = driver.read(&mut [0]);
+        }
+    }
 }
 
 /// Its port is in what it prints. Nothing if it stopped before that.
@@ -67,14 +89,18 @@ impl Browser {
         });
         let mut capabilities = Capabilities::new();
         capabilities.insert("goog:chromeOptions".into(), options);
+        let driver_address = format!("127.0.0.1:{port}");
         let client = ClientBuilder::new(HttpConnector::new())
             .capabilities(capabilities)
-            .connect(&format!("http://127.0.0.1:{port}"))
+            .connect(&format!("http://{driver_address}"))
             .await
             .unwrap();
+        let session = client.session_id().await.unwrap().unwrap();
         let browser = Self {
             server,
             client,
+            driver_address,
+            session,
             _permit: permit,
             _driver: driver,
         };
@@ -103,10 +129,14 @@ impl Browser {
         self.click_on(Locator::XPath(&path)).await;
     }
 
-    /// Tries until it works, because the page may still be loading.
+    /// Tries until it works, because the page may still be loading. What moves is not clicked,
+    /// because the click could land next to it.
     async fn click_on(&self, what: Locator<'_>) {
+        let is_still = "document.getAnimations()
+            .every(a => a.effect.getComputedTiming().endTime === Infinity)";
         let end = Instant::now() + LONGEST;
         loop {
+            self.becomes_true(is_still).await;
             let clicked = match self.client.find(what).await {
                 Ok(found) => found.click().await,
                 Err(error) => Err(error),
@@ -157,7 +187,9 @@ impl Browser {
     pub async fn becomes_true(&self, script: &str) {
         let end = Instant::now() + LONGEST;
         while self.run(&format!("return {script}")).await != json!(true) {
-            assert!(Instant::now() < end, "never true: {script}");
+            if Instant::now() >= end {
+                panic!("never true: {script}, in:\n{}", self.text().await);
+            }
             sleep(Duration::from_millis(50)).await;
         }
     }
@@ -186,6 +218,6 @@ impl Browser {
 
     /// Ends the session, which ends the browser too.
     pub async fn close(self) {
-        self.client.close().await.unwrap();
+        self.client.clone().close().await.unwrap();
     }
 }

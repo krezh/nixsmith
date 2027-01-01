@@ -55,7 +55,7 @@ pub use derivations::{DerivationId, GraphNode, NewDerivation, SaveDerivationsErr
 pub use evaluations::{RunningEvaluation, WaitingEvaluation};
 pub use events::RecordEventsError;
 pub use leadership::Leadership;
-pub use logs::{AddLogError, FoundLog, LogId, LogKey};
+pub use logs::{AddLogError, FoundLog, LogId, LogKey, RunningLog};
 pub use metrics::{BuildTimes, Count};
 pub use object_storage::{FoundFile, ObjectStorage};
 pub use object_store::Error as StorageError;

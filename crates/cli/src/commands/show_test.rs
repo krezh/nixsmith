@@ -51,7 +51,7 @@ fn what_failed_comes_last() {
     let details = details(BuildState::Failed, vec![failed, done]);
     let text = describe(&details, "https://ci.example.org", 0);
     let expected = "Update inputs\n\
-        nixos-config a41f09c, started by alex. 1 of 2 outputs built, 1 failed, in 1 min\n\
+        nixos-config a41f09c, started by alex. 1 of 2 outputs failed, after 1 min\n\
         https://ci.example.org/builds/7\n\n\
         Built   mars     NixOS system  from the cache\n\
         Failed  treefmt  Check         It is not formatted\n";
@@ -63,7 +63,7 @@ fn a_flake_that_cannot_be_read_says_why() {
     let mut details = details(BuildState::Failed, vec![]);
     details.build.reason = Some("error: syntax error\n  at flake.nix\n".into());
     let text = describe(&details, "https://ci.example.org", 0);
-    assert!(text.contains("failed after 1 min\n"), "{text}");
+    assert!(text.contains("Failed after 1 min\n"), "{text}");
     let end = "\n\nerror: syntax error\n  at flake.nix\n";
     assert!(text.ends_with(end), "{text}");
 }

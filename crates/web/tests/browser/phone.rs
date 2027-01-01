@@ -9,6 +9,7 @@ async fn every_page_fits() {
         ("/", "homelab-tools"),
         ("/repos/nixos-config", "Pin talosctl"),
         ("/builds/100", "treefmt-config"),
+        ("/show/busy?to=/builds/100", "building hello"),
         (log, "CC [M] mm/memcontrol.o"),
         ("/builds/100/evaluation", "evaluating…"),
         ("/caches", "Needs a password"),

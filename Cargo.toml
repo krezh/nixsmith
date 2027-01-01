@@ -88,8 +88,10 @@ tracing-subscriber = "0.3.24"
 uuid = { version = "1.30.0", features = ["serde", "v4"] }
 # Exact, because nixpkgs needs to have wasm-bindgen-cli in the same version.
 wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
 web-sys = { version = "0.3.107", features = [
   "Clipboard",
+  "CssStyleDeclaration",
   "DocumentFragment",
   "DomTokenList",
   "EventSource",
@@ -98,6 +100,8 @@ web-sys = { version = "0.3.107", features = [
   "MediaQueryList",
   "MessageEvent",
   "Navigator",
+  "NodeList",
+  "ResizeObserver",
 ] }
 zstd = "0.14.6"
 

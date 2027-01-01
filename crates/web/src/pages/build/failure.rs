@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
+use super::context::Context;
+use super::outputs::Named;
+use super::texts::reason;
+use crate::api::{escape, read_text};
+use crate::shown_state::Look;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use nixsmith_core::plain_text;
-use nixsmith_core::views::OutputDetails;
-
-use crate::api::{escape, read_text};
 
 const LINES: usize = 12;
 
@@ -21,24 +23,6 @@ impl LogEnds {
 
     pub fn forget(self) {
         self.0.set_value(HashMap::new());
-    }
-
-    /// What went wrong. That is the end of a log, or what Nix said if there is none.
-    pub fn failure(
-        self,
-        build: i64,
-        started_at: i64,
-        output: &OutputDetails,
-    ) -> impl IntoView + use<> {
-        let reason = output.reason.clone().unwrap_or_default();
-        let end = output.failed_derivation.as_deref();
-        let end = end.map(|derivation| self.read(build, started_at, derivation));
-        move || {
-            let end = end.as_ref().map(|end| end.get());
-            let end = end.filter(|end| !end.is_empty());
-            let text = end.unwrap_or_else(|| reason.clone());
-            (!text.is_empty()).then(|| view! { <pre>{lines(&text)}</pre> })
-        }
     }
 
     fn read(self, build: i64, started_at: i64, derivation: &str) -> ArcRwSignal<String> {
@@ -59,6 +43,46 @@ impl LogEnds {
         });
         end
     }
+}
+
+/// What went wrong, once for outputs that failed because of the same thing.
+pub fn failures(context: Context, outputs: &[Named]) -> impl IntoView + use<> {
+    let mut causes: Vec<(&Named, Vec<&str>)> = Vec::new();
+    for output in outputs.iter().filter(|output| output.look() == Look::Bad) {
+        let cause = output.details.failed_derivation.as_ref();
+        let same = causes.iter_mut().find(|(first, _)| {
+            cause.is_some() && first.details.failed_derivation.as_ref() == cause
+        });
+        match same {
+            Some((_, names)) => names.push(&output.name),
+            None => causes.push((output, vec![&output.name])),
+        }
+    }
+    let causes = causes.into_iter().map(|(output, names)| {
+        let details = &output.details;
+        let failed = details.failed_derivation.as_deref();
+        let log = failed.map(|failed| {
+            let href = context.log_page(Some(&details.attribute), Some(failed));
+            view! { <a class="whole" href=href>"Whole log"</a> }
+        });
+        let (build, started_at) = (context.build.get(), context.started_at.get());
+        let end = failed.map(|failed| context.log_ends.read(build, started_at, failed));
+        let whole_reason = details.reason.clone().unwrap_or_default();
+        let text = move || {
+            let end = end.as_ref().map(|end| end.get());
+            let end = end.filter(|end| !end.is_empty());
+            let text = end.unwrap_or_else(|| whole_reason.clone());
+            (!text.is_empty()).then(|| view! { <pre>{lines(&text)}</pre> })
+        };
+        view! {
+            <div class="why">
+                <p><b>{names.join(", ")}</b>" "{reason(details)}</p>
+                {text}
+                {log}
+            </div>
+        }
+    });
+    causes.collect_view()
 }
 
 /// Differences are colored if it looks like one.

@@ -1,7 +1,7 @@
 mod support;
 
 use futures::TryStreamExt;
-use nixsmith_core::views::{DerivationDetails, LogLines};
+use nixsmith_core::views::{BuildDetails, DerivationDetails, LogLines, StepLines};
 use nixsmith_logs::archive;
 use nixsmith_store::ObjectStorage;
 use object_store::ObjectStore;
@@ -122,6 +122,68 @@ async fn a_finished_log_is_the_same_in_s3(pool: PgPool) {
         }
     }
     assert!(followed == whole);
+}
+
+async fn start(site: &Site, step: i64) {
+    query("UPDATE step_derivations SET state = 'building', started_at = now() WHERE step_id = $1")
+        .bind(step)
+        .execute(&site.server.pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_connection_follows_every_log_of_a_build(pool: PgPool) {
+    let site = Site::new(pool).await;
+    let path = format!("builds/{}/logs/events", site.closed);
+    assert_eq!(site.status(&path, None).await, StatusCode::NOT_FOUND);
+    let shared = site.pod(site.shared_step).await;
+    start(&site, site.shared_step).await;
+    // Only the end of what was written before.
+    let long = "before\n".repeat(5000);
+    let half = long.len() as u64;
+    assert!(shared.log("shared", 0, &long).await.is_success());
+    assert!(shared.log("shared", half, &long).await.is_success());
+    let mut events = Events::open(site.get(&path, Some(VISITOR))).await;
+    let first: StepLines = events.next().await.unwrap().json();
+    assert_eq!(first.log, recipe("shared").as_str());
+    assert_eq!((first.text.lines().count(), first.is_start), (200, true));
+
+    // Another step begins.
+    let secret = site.pod(site.secret_step).await;
+    start(&site, site.secret_step).await;
+    assert!(secret.log("secret", 0, "one\n").await.is_success());
+    let lines: StepLines = events.next().await.unwrap().json();
+    let expected = StepLines {
+        log: recipe("secret").to_string(),
+        text: "one\n".into(),
+        is_start: true,
+    };
+    assert_eq!(lines, expected);
+
+    // The last lines arrive although the step has ended.
+    assert!(secret.log("secret", 4, "two\n").await.is_success());
+    site.finish(site.secret_step).await;
+    let lines: StepLines = events.next().await.unwrap().json();
+    assert_eq!((lines.text.as_str(), lines.is_start), ("two\n", false));
+    assert!(shared.log("shared", 2 * half, "after\n").await.is_success());
+    let lines: StepLines = events.next().await.unwrap().json();
+    assert_eq!((lines.text.as_str(), lines.is_start), ("after\n", false));
+
+    // The public build needs only one of them.
+    let path = format!("builds/{}/logs/events", site.open);
+    let mut events = Events::open(site.get(&path, None)).await;
+    let first: StepLines = events.next().await.unwrap().json();
+    assert_eq!(first.log, recipe("shared").as_str());
+    assert!(first.text.ends_with("before\nafter\n"));
+
+    let details: BuildDetails = site
+        .read(&format!("builds/{}", site.closed), Some(ALEX))
+        .await;
+    let steps = &details.shared.steps;
+    assert_eq!((steps.len(), steps[0].name.as_str()), (1, "shared"));
+    assert!(steps[0].finished_at.is_none());
+    assert!(details.outputs[0].progress.steps[0].finished_at.is_some());
 }
 
 #[sqlx::test(migrations = false)]

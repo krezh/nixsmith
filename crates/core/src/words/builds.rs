@@ -8,6 +8,35 @@ pub fn title(build: &BuildSummary) -> String {
     title.unwrap_or_else(|| format!("Commit {}", short_commit(build)))
 }
 
+/// The start of a title that follows a convention, such as `fix(cli):`, and the rest.
+pub fn split_title(title: &str) -> (Option<&str>, &str) {
+    let word = title.find(|c: char| !c.is_alphanumeric() && c != '_');
+    let Some(mut end) = word.filter(|end| *end > 0) else {
+        return (None, title);
+    };
+    for (open, close) in [("(", ')'), (" [", ']'), ("!", '!')] {
+        if title[end..].starts_with(open) {
+            end += title[end..].find(close).map_or(0, |found| found + 1);
+        }
+    }
+    match title[end..].strip_prefix(": ") {
+        Some(rest) if !rest.trim().is_empty() => (Some(&title[..=end]), rest),
+        _ => (None, title),
+    }
+}
+
+/// Git hosts add the number of the pull request to the title when they merge it. Returns the title
+/// without it, and the number.
+pub fn split_number(title: &str) -> (&str, Option<&str>) {
+    let found = title
+        .strip_suffix(')')
+        .and_then(|start| start.rsplit_once(" (#"));
+    match found.filter(|(_, number)| number.bytes().all(|byte| byte.is_ascii_digit())) {
+        Some((title, number)) if !number.is_empty() => (title, Some(number)),
+        _ => (title, None),
+    }
+}
+
 pub fn short_commit(build: &BuildSummary) -> &str {
     build.commit.get(..7).unwrap_or(&build.commit)
 }
@@ -53,8 +82,8 @@ pub fn outcome(build: &BuildSummary) -> String {
     let reason = build.reason.as_deref().map(first_line);
     match build.state {
         BuildState::Queued => "Waiting for a free pod".into(),
-        BuildState::Evaluating => "Reading the flake".into(),
-        BuildState::Building if outputs.total == 0 => "Reading the flake".into(),
+        BuildState::Evaluating => "Evaluating the flake".into(),
+        BuildState::Building if outputs.total == 0 => "Evaluating the flake".into(),
         BuildState::Building => built_so_far(build),
         BuildState::Succeeded => match (outputs.total, outputs.in_cache) {
             (0, _) => "Nothing to build".into(),
@@ -128,34 +157,34 @@ pub fn newest(build: &BuildSummary, now: i64) -> String {
     format!("{result}, {}", ago(now - finished))
 }
 
-/// The end of the text at the top of a build, after `pushed by alex`.
+/// How a build is doing, for its own page.
 pub fn summary(build: &BuildSummary, now: i64) -> String {
     let length = duration(build.finished_at.unwrap_or(now) - build.started_at);
-    let is_empty = build.outputs.total == 0;
-    if build.state == BuildState::Failed && is_empty {
-        return format!(", failed after {length}");
-    }
-    // The page itself says that there was nothing to build.
-    if build.state == BuildState::Succeeded && is_empty {
-        return String::new();
-    }
-    let text = match build.state {
-        BuildState::Queued => "Waiting for a free pod".into(),
-        BuildState::Evaluating => format!("Reading the flake, running for {length}"),
-        BuildState::Building => format!("{}, running for {length}", built_so_far(build)),
-        BuildState::Succeeded => format!("{}, in {length}", outcome(build)),
-        BuildState::Failed => format!("{}, in {length}", built_so_far(build)),
-        BuildState::Cancelled | BuildState::NotAllowed => outcome(build),
-    };
-    format!(". {text}")
-}
-
-/// How much of the bar is full, in percent.
-pub fn percent(build: &BuildSummary) -> Option<u64> {
     let outputs = &build.outputs;
-    let done = outputs.succeeded + outputs.failed + outputs.skipped;
-    let is_building = build.state == BuildState::Building;
-    (is_building && outputs.total > 0).then(|| done.min(outputs.total) * 100 / outputs.total)
+    match build.state {
+        BuildState::Queued | BuildState::Cancelled | BuildState::NotAllowed => outcome(build),
+        BuildState::Evaluating => format!("Evaluating, running for {length}"),
+        BuildState::Building => format!("{}, running for {length}", built_so_far(build)),
+        BuildState::Succeeded => {
+            let built = outputs.total.saturating_sub(outputs.in_cache);
+            let what = match (built, outputs.in_cache) {
+                _ if outputs.total == 0 => return "Nothing to build".into(),
+                (0, cached) => format!("{} from the cache", count(cached, "output")),
+                (built, 0) => count(built, "output"),
+                (built, cached) => {
+                    format!(
+                        "{} built and {cached} from the cache",
+                        count(built, "output")
+                    )
+                }
+            };
+            format!("Built in {length}, {what}")
+        }
+        BuildState::Failed if outputs.total == 0 || outputs.failed == 0 => {
+            format!("Failed after {length}")
+        }
+        BuildState::Failed => format!("{}, after {length}", outcome(build)),
+    }
 }
 
 /// The first line that tells something. Nix can put a stack trace before the actual error, which

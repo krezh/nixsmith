@@ -11,7 +11,7 @@ pub fn buttons(state: Memo<BuildState>, cancel: Ask, retry: Ask) -> impl IntoVie
         let button = match state.get() {
             _ if !viewer.may_act() => return None,
             BuildState::Queued | BuildState::Evaluating | BuildState::Building => view! {
-                <button class="btn line" on:click=move |_| cancel.open()>"Cancel build"</button>
+                <button class="btn" on:click=move |_| cancel.open()>"Cancel build"</button>
             }
             .into_any(),
             BuildState::Failed | BuildState::Cancelled => view! {

@@ -21,6 +21,8 @@ pub const BUILD: i64 = 100;
 pub const TREEFMT: &str = "00000000000000000000000000000000-treefmt-check.drv";
 pub const KERNEL: &str = "11111111111111111111111111111111-linux-cachyos-7.4.0.drv";
 pub const MESA: &str = "22222222222222222222222222222222-mesa-26.3.1.drv";
+pub const GAMESCOPE: &str = "33333333333333333333333333333333-gamescope-3.16.9.drv";
+pub const HELLO: &str = "33333333333333333333333333333333-hello-2.12.drv";
 
 pub fn named(name: &str) -> World {
     match name {
@@ -34,6 +36,10 @@ pub fn named(name: &str) -> World {
         "failed" => failed_evaluation(),
         "problems" => problems(),
         "finished" => finished(),
+        "evaluating" => evaluating(),
+        "one" => one_system(),
+        "busy" => busy(),
+        "cached" => cached(),
         _ => full(),
     }
 }
@@ -77,6 +83,11 @@ pub fn full() -> World {
         logs: BTreeMap::from([
             (KERNEL.into(), Log::new(kernel_log(), false)),
             (MESA.into(), Log::default()),
+            (
+                GAMESCOPE.into(),
+                Log::new("Running phase: buildPhase\n", false),
+            ),
+            (HELLO.into(), Log::new("checking for GNU hello\n", true)),
             (TREEFMT.into(), Log::new(TREEFMT_LOG, true)),
             ("evaluation".into(), Log::new("evaluating…\n", true)),
         ]),
@@ -117,6 +128,94 @@ fn new_repo() -> World {
     repo.newest = None;
     repo.history = Vec::new();
     world.repos.repos.push(repo);
+    world
+}
+
+fn evaluating() -> World {
+    let mut world = empty();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    details.build.state = BuildState::Evaluating;
+    details.build.started_at = now() - 72;
+    details.build.finished_at = None;
+    details.evaluation = Some(Period {
+        started_at: Some(now() - 72),
+        finished_at: None,
+    });
+    let text = "copying 41 inputs from the cache\nevaluating nixosConfigurations.mars\n";
+    world
+        .logs
+        .insert("evaluation".into(), Log::new(text, false));
+    world
+}
+
+/// Nothing has failed, and only one system is being built.
+fn one_system() -> World {
+    let mut world = full();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    for output in &mut details.outputs {
+        if matches!(output.state, WorkState::Failed | WorkState::Waiting) {
+            output.state = WorkState::Succeeded;
+            output.was_in_cache = true;
+            output.reason = None;
+            output.failed_derivation = None;
+        }
+    }
+    let laptop = &mut details.outputs[2];
+    laptop.state = WorkState::Waiting;
+    laptop.progress = Progress::default();
+    details.build.outputs = outputs(43, 41, 25, 0);
+    world
+}
+
+/// Several systems and packages at once.
+fn busy() -> World {
+    let mut world = full();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    let [first, second] = [
+        details.outputs[1].progress.clone(),
+        details.outputs[2].progress.clone(),
+    ];
+    for (index, progress) in [(3, first), (4, second)] {
+        details.outputs[index].state = WorkState::Building;
+        details.outputs[index].progress = progress;
+    }
+    for name in ["hello", "figlet", "tmux"] {
+        build_package(&mut world, name);
+    }
+    world
+}
+
+/// Starts to build one that was built already.
+pub fn build_package(world: &mut World, name: &str) {
+    let details = world.details.get_mut(&BUILD).unwrap();
+    let mut outputs = details.outputs.iter_mut();
+    let attribute = format!("packages.x86_64-linux.{name}");
+    let output = outputs
+        .find(|output| output.attribute == attribute)
+        .unwrap();
+    let path = output.derivation.clone().unwrap();
+    output.state = WorkState::Building;
+    output.progress = running(1, 0, &[&path], pod("worker-1", 72, (0.4, 8), 0));
+    let log = Log::new(
+        format!("Running phase: buildPhase\nbuilding {name}\n"),
+        false,
+    );
+    world.logs.insert(path, log);
+}
+
+/// Everything was in a cache already.
+fn cached() -> World {
+    let mut world = one_system();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    for output in &mut details.outputs {
+        output.state = WorkState::Succeeded;
+        output.was_in_cache = true;
+        output.progress = Progress::default();
+    }
+    details.shared = Progress::default();
+    details.build.state = BuildState::Succeeded;
+    details.build.outputs = outputs(43, 43, 43, 0);
+    details.build.finished_at = Some(now());
     world
 }
 
@@ -164,6 +263,10 @@ pub fn finish(world: &mut World) {
             output.state = WorkState::Succeeded;
             output.progress.succeeded = output.progress.total;
             output.progress.building.clear();
+            for step in &mut output.progress.steps {
+                step.state = WorkState::Succeeded;
+                step.finished_at.get_or_insert(now());
+            }
             output.progress.period = Period {
                 started_at: Some(now() - HOUR),
                 finished_at: Some(now()),
@@ -365,6 +468,73 @@ fn pod(node: &str, started: i64, memory: (f64, u64), growths: u32) -> PodDetails
     }
 }
 
+/// Its `.drv` file, with a made-up version.
+fn recipe(attribute: &str) -> String {
+    let name = attribute.rsplit('.').next().unwrap();
+    let name = match attribute.split('.').next().unwrap() {
+        "nixosConfigurations" => format!("nixos-system-{name}-26.11.20261215.a1b2c3d"),
+        "packages" if name == "hello" => "hello-2.12".into(),
+        "packages" => format!("{name}-1.{}", name.len()),
+        _ => name.into(),
+    };
+    format!("{}-{name}.drv", "3".repeat(32))
+}
+
+fn step(path: &str, state: WorkState, started: i64) -> DerivationDetails {
+    let is_known = state != WorkState::Waiting;
+    DerivationDetails {
+        derivation: path.into(),
+        name: path[33..].trim_end_matches(".drv").into(),
+        state,
+        node: is_known.then(|| "worker-2".into()),
+        started_at: is_known.then(|| now() - started),
+        finished_at: (state == WorkState::Succeeded).then(|| now() - started + MINUTE),
+    }
+}
+
+fn path(digit: &str, name: &str) -> String {
+    format!("{}-{name}.drv", digit.repeat(32))
+}
+
+fn running(total: u64, succeeded: u64, paths: &[&str], pod: PodDetails) -> Progress {
+    let steps = paths.iter().zip(1..);
+    let steps = steps.map(|(path, index)| step(path, WorkState::Building, 72 / index));
+    let steps: Vec<DerivationDetails> = steps.collect();
+    Progress {
+        total,
+        succeeded,
+        building: steps.iter().map(|step| step.name.clone()).collect(),
+        steps,
+        period: Period {
+            started_at: Some(pod.started_at),
+            finished_at: None,
+        },
+        pods: vec![pod],
+        ..Progress::default()
+    }
+}
+
+/// What was built for `mars` before the kernel.
+fn earlier() -> Vec<DerivationDetails> {
+    vec![
+        step(
+            &path("6", "glibc-locales-2.42"),
+            WorkState::Succeeded,
+            42 * MINUTE,
+        ),
+        step(
+            &path("5", "systemd-259.1"),
+            WorkState::Succeeded,
+            41 * MINUTE,
+        ),
+        step(
+            &path("4", "firmware-20261215"),
+            WorkState::Succeeded,
+            40 * MINUTE,
+        ),
+    ]
+}
+
 fn output(attribute: &str, state: WorkState) -> OutputDetails {
     OutputDetails {
         attribute: attribute.into(),
@@ -372,7 +542,7 @@ fn output(attribute: &str, state: WorkState) -> OutputDetails {
         state,
         reason: None,
         was_in_cache: false,
-        derivation: Some(format!("{}-{attribute}.drv", "3".repeat(32))),
+        derivation: Some(recipe(attribute)),
         failed_derivation: None,
         progress: Progress::default(),
     }
@@ -392,27 +562,17 @@ fn unfinished() -> [OutputDetails; 4] {
         }],
         ..Progress::default()
     };
-    let running = |total, succeeded, name: &str, pod: PodDetails| Progress {
-        total,
-        succeeded,
-        building: vec![name.into()],
-        period: Period {
-            started_at: Some(pod.started_at),
-            finished_at: None,
-        },
-        pods: vec![pod],
-        ..Progress::default()
-    };
     let mut mars = output("nixosConfigurations.mars", WorkState::Building);
     let on = pod("worker-2", 41 * MINUTE, (9.2, 16), 2);
-    mars.progress = running(361, 352, "linux-cachyos-7.4.0", on);
+    mars.progress = running(361, 352, &[KERNEL, MESA], on);
+    mars.progress.steps.splice(0..0, earlier());
     let mut laptop = output("nixosConfigurations.laptop", WorkState::Building);
     let on = PodDetails {
         number: 2,
         previous_problem: Some("the pod was lost with its node".into()),
         ..pod("worker-1", 19 * MINUTE, (2.1, 8), 0)
     };
-    laptop.progress = running(314, 81, "gamescope-3.16.9", on);
+    laptop.progress = running(314, 81, &[GAMESCOPE], on);
     let mut installer = output("nixosConfigurations.installer", WorkState::Waiting);
     installer.progress.total = 38;
     [treefmt, mars, laptop, installer]
@@ -471,26 +631,16 @@ fn details() -> BuildDetails {
 }
 
 fn derivations() -> Vec<DerivationDetails> {
-    let derivation = |path: &str, state, started: i64| DerivationDetails {
-        derivation: path.into(),
-        name: path[33..].trim_end_matches(".drv").into(),
-        state,
-        node: (state != WorkState::Waiting).then(|| "worker-2".into()),
-        started_at: (state != WorkState::Waiting).then(|| now() - started),
-        finished_at: (state == WorkState::Succeeded).then(|| now() - started + MINUTE),
-    };
-    let path = |digit: &str, name: &str| format!("{}-{name}.drv", digit.repeat(32));
-    use WorkState::{Building, Succeeded, Waiting};
-    vec![
-        derivation(&path("4", "firmware-20261215"), Succeeded, 40 * MINUTE),
-        derivation(&path("5", "systemd-259.1"), Succeeded, 41 * MINUTE),
-        derivation(&path("6", "glibc-locales-2.42"), Succeeded, 42 * MINUTE),
-        derivation(KERNEL, Building, 38 * MINUTE),
-        derivation(MESA, Building, 10 * MINUTE),
-        derivation(&path("7", "linux-cachyos-7.4.0-modules"), Waiting, 0),
-        derivation(&path("8", "initrd-linux-7.4.0"), Waiting, 0),
-        derivation(&path("9", "nixos-system-mars"), Waiting, 0),
-    ]
+    use WorkState::{Building, Waiting};
+    let mut all = earlier();
+    all.extend([
+        step(KERNEL, Building, 38 * MINUTE),
+        step(MESA, Building, 10 * MINUTE),
+        step(&path("7", "linux-cachyos-7.4.0-modules"), Waiting, 0),
+        step(&path("8", "initrd-linux-7.4.0"), Waiting, 0),
+        step(&path("9", "nixos-system-mars"), Waiting, 0),
+    ]);
+    all
 }
 
 fn caches() -> Vec<CacheDetails> {

@@ -10,7 +10,7 @@
   height: 14px;
   border-radius: 50%;
   border: 4px solid var(--c);
-  background: var(--bg);
+  background: var(--plate);
   flex: none;
 }
 .done {
@@ -62,7 +62,7 @@
   align-items: center;
   justify-content: space-between;
   background: color-mix(in srgb, var(--c) 11%, var(--bg));
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 14px 18px;
   margin-bottom: 24px;
 }
@@ -87,7 +87,7 @@
   color: var(--soft);
 }
 .sk {
-  background: var(--face);
+  background: var(--plate);
   border-radius: 8px;
   margin-bottom: 14px;
   animation: sk 1.4s ease-in-out infinite alternate;
@@ -99,4 +99,32 @@
 }
 #band .sk {
   background: #ffffff2e;
+}
+/* A stop on a line. A full one was built, an open one came from a cache or waits. */
+.stop {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 7px solid var(--dim);
+  background: var(--bg);
+}
+.done>.stop,
+[data-look="done"]>.stop {
+  border-color: var(--good);
+  background: var(--good);
+}
+[data-look="hit"]>.stop {
+  border-color: var(--good);
+}
+.bad>.stop,
+[data-look="bad"]>.stop {
+  border-color: var(--fail);
+  background: var(--fail);
+}
+.run>.stop,
+[data-look="run"]>.stop {
+  border-color: var(--blue);
+  background: #fff;
 }

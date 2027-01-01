@@ -50,6 +50,9 @@ pub struct Progress {
     pub failed: u64,
     /// The names of those that are being built now.
     pub building: Vec<String>,
+    /// The last ones that were finished, and then those that are being built now.
+    #[serde(default)]
+    pub steps: Vec<DerivationDetails>,
     pub period: Period,
     /// The pods that work on it now, or the last one that did.
     pub pods: Vec<PodDetails>,

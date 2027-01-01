@@ -22,7 +22,7 @@ pub fn band(
         <header id="band" class=move || format!("{} pad", class.get())>
             <nav class="in">
                 <a class="logo" href="/">
-                    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
                         <path d="M7 2v24M7 7l12 9v10" fill="none" stroke="#fff" stroke-width="5" />
                     </svg>
                     <span>"Nixsmith"</span>

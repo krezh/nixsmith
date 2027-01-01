@@ -10,14 +10,15 @@ async fn every_repo_with_its_newest_build() {
     browser
         .sees("39 of 43 outputs, started 1 h 24 min ago")
         .await;
-    browser.sees("12 outputs in 9 min, 40 min ago").await;
-    browser.sees("1 of 18 outputs failed, 3 h ago").await;
-    browser
-        .sees("6 outputs, all from the cache, yesterday")
-        .await;
+    browser.sees("Built in 9 min, 40 min ago").await;
+    browser.sees("Failed after 20 min, 3 h ago").await;
+    browser.sees("Built in 1 min, yesterday").await;
+    browser.sees("The last 18 builds.").await;
+    let stops = "document.querySelectorAll('.curve .stop').length === 4 * 18";
+    browser.becomes_true(stops).await;
     browser.fits().await;
 
-    browser.click("a.row.repo").await;
+    browser.click("a.repo").await;
     browser.sees("GitHub, builds main").await;
     assert_eq!(browser.path().await, "/repos/nixos-config");
     browser.close().await;

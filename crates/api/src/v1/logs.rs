@@ -13,7 +13,7 @@ use crate::error::ApiError;
 use crate::state::ApiState;
 
 /// The name of the evaluator's log.
-const EVALUATION: &str = "evaluation";
+pub const EVALUATION: &str = "evaluation";
 /// The most lines of the end of a log. More is only sent as the whole log.
 const MOST_LINES: usize = 1000;
 

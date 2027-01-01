@@ -670,11 +670,12 @@ Untrusted pull requests share nothing with each other, so a hostile one cannot p
 | `GET /api/v1/caches`                                               | Caches the user may see: address, public keys, size, limits, problems, and the newest push of each name |
 | `GET /api/v1/builds`                                               | List, filtered by repo, branch, pull request and state, in pages                                        |
 | `POST /api/v1/builds`                                              | Start a build of a branch or commit                                                                     |
-| `GET /api/v1/builds/{id}`                                          | Build with outputs, steps and errors. A running output has its progress, node, memory and tries         |
+| `GET /api/v1/builds/{id}`                                          | Build with outputs, steps and errors. A running output has its progress, last steps, pods and memory    |
 | `POST /api/v1/builds/{id}/cancel`, `…/retry`                       |                                                                                                         |
 | `GET /api/v1/builds/{id}/derivations`                              | What had to be built, with state and duration. `?output=` limits it to what one output needs            |
 | `/events` after `repos`, `builds`, `builds/{id}` or `…/derivations` | The same answer now and again after each change, as server-sent events with the name `page`            |
 | `GET /api/v1/builds/{id}/logs/{derivation}`                        | Whole log, live with `?follow=true`, or its end with `?last=12`. `evaluation` is the evaluator's log    |
+| `GET /api/v1/builds/{id}/logs/events`                              | The logs of everything that runs in a build, live in one connection, with the last lines before         |
 | `POST /api/v1/caches/{name}/pushes`, `POST …/pushes/{id}/complete` | Start a push with its paths and optional name, answers with the paths still missing. Then complete it   |
 | `DELETE /api/v1/caches/{name}/names/{push name}`                   | Forget a name                                                                                           |
 | `GET /api/v1/me`                                                   | Who is logged in, and whether they may act                                                              |
@@ -690,7 +691,7 @@ The web UI is in `crates/web`.
 - Pages stay up to date through one connection for each thing they show, at most three. Browsers allow six to one server over HTTP/1.1, for all tabs together, so a page that nobody sees closes its connections and reads everything again when it is shown. Over HTTP/2 there is no such limit.
 - Its tests use a real browser, and a server with made-up answers in the API's own types. `cargo run -p nixsmith-web --example preview` shows the same content on `localhost:8090`.
 
-A followed log is sent as server-sent events: `lines` with the text and whether a new log starts, and `end`. If a pod is lost, the log of the next one follows. Each event has an id, so that a browser that was disconnected gets only what it missed. The server closes these connections after 15 minutes. The browser connects again, and the server checks again what the user may see.
+A followed log is sent as server-sent events: `lines` with the text and whether a new log starts, and `end`. If a pod is lost, the log of the next one follows. Each event has an id, so that a browser that was disconnected gets only what it missed. `…/logs/events` sends `lines` with the name of the log as well, and starts each log with at most its last 200 lines, because the build page only shows the ends. The server closes these connections after 15 minutes. The browser connects again, and the server checks again what the user may see.
 
 Database triggers announce changes with `NOTIFY`, and every replica passes them on to its open pages. So the database connection has to be direct, or through a pooler in session mode.
 

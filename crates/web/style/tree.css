@@ -1,0 +1,148 @@
+/* One build: a line from the evaluation to each kind of output. */
+.tree {
+  position: relative;
+}
+.tree>li {
+  position: relative;
+  padding: 0 0 34px 76px;
+}
+.tree>li>.stop {
+  position: absolute;
+  left: 34px;
+  top: 2px;
+  z-index: 2;
+}
+.tree>li:first-child {
+  padding-left: 46px;
+}
+.tree>li:first-child>.stop {
+  left: 0;
+}
+.net {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.net path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 8;
+  stroke-linejoin: round;
+}
+.net .done,
+.net .hit {
+  stroke: var(--good);
+}
+.net .run {
+  stroke: var(--blue);
+}
+.net .bad {
+  stroke: var(--fail);
+}
+.net .base {
+  stroke-dasharray: 1;
+  animation: draw .9s cubic-bezier(.6, 0, .2, 1) backwards;
+}
+.net.still .base {
+  animation: none;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* What travels to a stop that is running, which then jumps. */
+.net .go {
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 18 9999;
+  stroke-dashoffset: 22;
+  opacity: 0;
+  animation: go var(--t) linear var(--w) infinite;
+}
+@keyframes go {
+  0% {
+    stroke-dashoffset: 10;
+    opacity: 1;
+  }
+  72% {
+    stroke-dashoffset: var(--e);
+    opacity: 1;
+  }
+  72.1%,
+  100% {
+    stroke-dashoffset: var(--e);
+    opacity: 0;
+  }
+}
+.live>[data-look="run"]>.stop {
+  animation: gulp var(--t, 2s) linear var(--w, 1s) infinite;
+}
+@keyframes gulp {
+  0%,
+  70% {
+    transform: none;
+  }
+  76% {
+    transform: scale(1.28);
+  }
+  86% {
+    transform: scale(.94);
+  }
+  92%,
+  100% {
+    transform: none;
+  }
+}
+.start>b,
+.start .sh b {
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 32px;
+}
+.start .sh {
+  display: inline-flex;
+  width: auto;
+  min-height: 32px;
+  gap: 10px;
+}
+.start .sh b {
+  flex: none;
+}
+.start .lines {
+  margin-top: 10px;
+}
+.start .whole {
+  color: var(--soft);
+}
+[data-look="run"]>.start {
+  --dark: #14203a;
+  --dark-line: #2b3b60;
+}
+[data-look="run"]>.start .lines {
+  height: 262px;
+}
+.start+.plate {
+  margin-top: 14px;
+}
+.cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.cap h2 {
+  margin: 0;
+}
+.cap p {
+  margin: 0;
+  color: var(--soft);
+}

@@ -1,16 +1,13 @@
 #band {
-  background: var(--b, #101318);
+  background: #1d1f21;
   color: #fff;
-  transition: background 0.3s;
-}
-#band.idle {
-  --b: light-dark(#101318, #1d232d);
+  transition: background .4s;
 }
 #band.run {
-  --b: #0a5cff;
+  background: var(--blue);
 }
 #band.bad {
-  --b: #c21d17;
+  background: var(--red);
 }
 #band :focus-visible {
   outline-color: #fff;
@@ -18,91 +15,54 @@
 nav {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 60px;
+  gap: 28px;
+  height: 64px;
+  font-weight: 600;
 }
 nav a {
+  min-height: 44px;
   display: flex;
   align-items: center;
-  height: 44px;
-  padding: 0 12px;
   text-decoration: none;
-  font-weight: 500;
-  border-radius: 8px;
-  opacity: 0.82;
 }
 nav a:hover {
-  opacity: 1;
-  background: #ffffff1f;
-}
-nav a.on {
-  opacity: 1;
-  font-weight: 600;
-  box-shadow: inset 0 -3px #fff;
-  border-radius: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 nav .logo {
-  padding: 0 12px 0 0;
   font-weight: 800;
   font-size: 19px;
-  opacity: 1;
   gap: 10px;
+  margin-right: 8px;
 }
 nav .logo:hover {
-  background: none;
+  text-decoration: none;
 }
 nav .who {
   margin-left: auto;
 }
 .head {
-  padding-block: 26px 30px;
   display: flex;
   flex-wrap: wrap;
+  gap: 20px 48px;
   align-items: end;
-  gap: 18px 32px;
+  padding-block: 20px 34px;
 }
-.head > div:first-child {
-  flex: 1 1 380px;
+.head>div:first-child {
+  flex: 1 1 440px;
 }
 .crumb {
-  display: block;
-  margin-bottom: 8px;
+  font-weight: 600;
+  opacity: .85;
   text-decoration: none;
-  font-weight: 500;
-  opacity: 0.85;
 }
 .crumb:hover {
   text-decoration: underline;
 }
 .sub {
-  margin: 10px 0 0;
-  opacity: 0.92;
-  max-width: 70ch;
+  margin: 14px 0 0;
 }
 #band .btn {
   background: #fff;
-  color: #101318;
-}
-#band .btn.line {
-  background: none;
-  color: #fff;
-  border-color: #ffffff8c;
-}
-#band .btn.line:hover {
-  background: #ffffff1f;
-  opacity: 1;
-}
-.bar {
-  height: 6px;
-  border-radius: 3px;
-  background: #ffffff40;
-  overflow: hidden;
-  margin-top: 18px;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: #fff;
-  border-radius: 3px;
-  transition: width 0.6s;
+  color: #111213;
 }
