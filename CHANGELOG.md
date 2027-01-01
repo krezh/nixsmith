@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/krezh/nixsmith/compare/0.3.0...0.3.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **cargo:** update rust crate async-compression (0.4.58 ➔ 0.4.59) ([#20](https://github.com/krezh/nixsmith/issues/20)) ([40bc974](https://github.com/krezh/nixsmith/commit/40bc974d812b53e6cb878935d5f970dac9f62b44))
+* **metrics:** count zero for durations that no build was fast enough for ([fa9e504](https://github.com/krezh/nixsmith/commit/fa9e504d7ea2965dba951e6dd82e415b70a3e3e6))
+
 ## [0.3.0](https://github.com/krezh/nixsmith/compare/0.2.0...0.3.0) (2027-01-01)
 
 
