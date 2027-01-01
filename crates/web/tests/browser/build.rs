@@ -27,7 +27,7 @@ async fn everything_about_a_running_build() {
         "let cards = stage",
         "Waiting for a pod",
         "Built in 31 min",
-        "shellcheck",
+        "24 more were already in the cache",
     ] {
         browser.sees(text).await;
     }
@@ -184,15 +184,15 @@ async fn lines_have_the_colors_of_what_they_lead_to() {
     let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
     let looks = "document.querySelector('.net')?.dataset.looks";
     browser
-        .becomes_true(&format!("{looks} === 'done run bad done done'"))
+        .becomes_true(&format!("{looks} === 'done run bad done done hit'"))
         .await;
     browser
         .server
         .change(|world| *world = sample::named("cached"));
+    browser.becomes_true(&format!("{looks} === 'hit'")).await;
     browser
-        .becomes_true(&format!("{looks} === 'hit hit hit hit'"))
+        .sees("All 43 outputs were already in the cache")
         .await;
-    browser.sees("all 4 from the cache").await;
     browser.close().await;
 }
 
@@ -203,7 +203,47 @@ async fn finding_an_output() {
     browser.loses("laptop").await;
     browser.sees("panel-tracy").await;
     browser.write("input[type=search]", "?").await;
-    browser.sees("No output matches.").await;
+    browser.sees("No output has this name.").await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn what_was_in_a_cache_is_folded_away() {
+    let browser = Browser::open(sample::full(), WIDE, "/builds/100").await;
+    browser.sees("24 more were already in the cache").await;
+    browser.loses("shellcheck").await;
+    browser.click(".cached .sh").await;
+    browser.sees("shellcheck").await;
+    browser.fits().await;
+    browser.click(".cached .sh").await;
+    browser.loses("shellcheck").await;
+
+    browser.write("input[type=search]", "shellcheck").await;
+    browser.sees("Already in the cache").await;
+    browser.sees("shellcheck").await;
+    let sections = "document.querySelectorAll('.tree .cap').length";
+    browser.becomes_true(&format!("{sections} === 0")).await;
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn an_error_is_shown_once_where_it_happened() {
+    let mut world = sample::full();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    let hello = sample::HELLO;
+    for output in &mut details.outputs {
+        let state = match output.attribute.as_str() {
+            "packages.x86_64-linux.hello" => WorkState::Failed,
+            "nixosConfigurations.venus" => WorkState::DependencyFailed,
+            _ => continue,
+        };
+        output.state = state;
+        output.failed_derivation = Some(hello.into());
+    }
+    let browser = Browser::open(world, WIDE, "/builds/100").await;
+    browser.sees("Not built, hello failed").await;
+    browser.sees("hello The build of it failed").await;
+    browser.loses("It needs hello").await;
     browser.close().await;
 }
 

@@ -13,9 +13,11 @@ pub fn took(what: &str, period: Period) -> String {
 
 pub fn state_text(output: &OutputDetails) -> String {
     match output.state {
-        WorkState::Succeeded if output.was_in_cache => "From the cache".into(),
         WorkState::Succeeded => took("Built", output.progress.period),
         WorkState::Waiting => "Waiting for a pod".into(),
+        WorkState::DependencyFailed if let Some(path) = &output.failed_derivation => {
+            format!("Not built, {} failed", without_version(path))
+        }
         state => work_state(state).into(),
     }
 }
@@ -46,6 +48,13 @@ pub fn reason(output: &OutputDetails) -> String {
         (WorkState::Skipped, _) => reason.unwrap_or_else(|| "No pod can build it".into()),
         _ => String::new(),
     }
+}
+
+/// `hello` for `<hash>-hello-2.12.drv`.
+fn without_version(path: &str) -> &str {
+    let name = name_of(path);
+    let version = version(path).and_then(|version| name.strip_suffix(version));
+    version.map_or(name, |name| name.trim_end_matches('-'))
 }
 
 /// `hello-2.12` for `<hash>-hello-2.12.drv`.

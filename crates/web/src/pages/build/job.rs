@@ -111,7 +111,7 @@ pub fn job(
     };
     view! {
         <li
-            class=move || format!("cell job {}", output.read().class())
+            class=move || format!("cell job {}", output.read().look().class())
             class:open=is_open
             data-moves=attribute
         >

@@ -80,7 +80,7 @@ fn the_top_of_a_finished_build() {
     let words = "Built in 9 min, 1 output built and 11 from the cache";
     assert_eq!(summary(&done, 0), words);
     done.outputs.in_cache = 12;
-    let words = "Built in 9 min, 12 outputs from the cache";
+    let words = "Nothing had to be built, done in 9 min";
     assert_eq!(summary(&done, 0), words);
 }
 

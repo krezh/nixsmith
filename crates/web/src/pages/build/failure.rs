@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use super::context::Context;
 use super::outputs::Named;
@@ -8,6 +8,7 @@ use crate::shown_state::Look;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use nixsmith_core::plain_text;
+use nixsmith_core::views::WorkState;
 
 const LINES: usize = 12;
 
@@ -45,11 +46,20 @@ impl LogEnds {
     }
 }
 
-/// What went wrong, once for outputs that failed because of the same thing.
-pub fn failures(context: Context, outputs: &[Named]) -> impl IntoView + use<> {
+/// What went wrong, once for outputs that failed because of the same thing. Not for those that need
+/// one of `explained`, which are outputs with a place of their own.
+pub fn failures(
+    context: Context,
+    outputs: &[Named],
+    explained: &BTreeSet<String>,
+) -> impl IntoView + use<> {
     let mut causes: Vec<(&Named, Vec<&str>)> = Vec::new();
     for output in outputs.iter().filter(|output| output.look() == Look::Bad) {
         let cause = output.details.failed_derivation.as_ref();
+        let is_explained = cause.is_some_and(|cause| explained.contains(cause));
+        if is_explained && output.details.state == WorkState::DependencyFailed {
+            continue;
+        }
         let same = causes.iter_mut().find(|(first, _)| {
             cause.is_some() && first.details.failed_derivation.as_ref() == cause
         });

@@ -1,25 +1,47 @@
+use std::collections::BTreeSet;
+
 use leptos::html;
 use leptos::prelude::*;
-use nixsmith_core::views::{BuildDetails, BuildState};
+use nixsmith_core::views::{BuildDetails, BuildState, WorkState};
 use web_sys::Element;
 
+use super::cached::cached;
 use super::context::Context;
 use super::evaluation::evaluation;
-use super::outputs::{Kind, look, outputs};
+use super::outputs::{Kind, Named, look, outputs};
 use super::section::section;
 use super::shared::shared;
 use super::wires::draw;
 use crate::parts::each;
 use crate::size::on_resize;
 
-/// The lines from the evaluation to the outputs of each kind.
+/// The lines from the evaluation to what had to be built of each kind, and to everything else.
 pub fn tree(
     context: Context,
     details: Memo<BuildDetails>,
     find: RwSignal<String>,
 ) -> impl IntoView {
     let wanted = Memo::new(move |_| find.get().trim().to_lowercase());
-    let found = Memo::new(move |_| outputs(&details.read(), &wanted.read()));
+    let all = Memo::new(move |_| outputs(&details.read(), &wanted.read()));
+    let split = move |is_cached: bool| {
+        let all = all.read();
+        let wanted = all.iter().filter(|o| o.is_cached() == is_cached);
+        wanted.cloned().collect::<Vec<Named>>()
+    };
+    let found = Memo::new(move |_| split(false));
+    let in_cache = Memo::new(move |_| {
+        let mut in_cache = split(true);
+        in_cache.sort_by_key(|o| Kind::ALL.iter().position(|kind| *kind == o.kind));
+        in_cache
+    });
+    // What failed and is shown itself.
+    let explained = Memo::new(move |_| {
+        let found = found.read();
+        let failed = found.iter().map(|output| &output.details);
+        let failed = failed.filter(|output| output.state == WorkState::Failed);
+        let paths = failed.filter_map(|output| output.derivation.clone());
+        paths.collect::<BTreeSet<String>>()
+    });
     let kinds = move || {
         let found = found.read();
         let is_there = |kind: &Kind| found.iter().any(|output| output.kind == *kind);
@@ -35,15 +57,18 @@ pub fn tree(
                 let own = found.iter().filter(|output| output.kind == kind);
                 own.cloned().collect::<Vec<_>>()
             });
-            section(context, kind, own)
+            section(context, kind, own, explained)
         },
     );
-    let has_outputs = Memo::new(move |_| !details.read().outputs.is_empty());
+    let total = Memo::new(move |_| details.read().outputs.len());
+    let has_outputs = Memo::new(move |_| total.get() > 0);
+    let is_searching = Memo::new(move |_| !wanted.read().is_empty());
+    let has_cached = Memo::new(move |_| !in_cache.read().is_empty());
     let has_shared =
         Memo::new(move |_| details.read().shared.total > 0 && wanted.read().is_empty());
     let nothing_matches = move || {
-        (has_outputs.get() && found.read().is_empty())
-            .then(|| view! { <li class="none soft">"No output matches."</li> })
+        (has_outputs.get() && all.read().is_empty())
+            .then(|| view! { <li class="none soft">"No output has this name."</li> })
     };
     let search = move || {
         has_outputs.get().then(|| {
@@ -77,6 +102,7 @@ pub fn tree(
         let details = details.read();
         (
             outputs,
+            has_cached.get(),
             details.build.state,
             details.shared.building.is_empty(),
         )
@@ -99,6 +125,7 @@ pub fn tree(
             {evaluation(context, details)}
             {move || has_shared.get().then(|| shared(context, details))}
             {sections}
+            {move || has_cached.get().then(|| cached(in_cache, total, is_searching))}
             {nothing_matches}
             <svg class="net" aria-hidden="true"></svg>
         </ul>
