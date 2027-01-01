@@ -132,6 +132,23 @@
 .start+.plate {
   margin-top: 14px;
 }
+/* What did not have to be built. */
+.cached>.sh {
+  display: inline-flex;
+  width: auto;
+  min-height: 32px;
+  gap: 10px;
+}
+.cached>.sh b {
+  flex: none;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+.cached .plate {
+  margin: 12px 0 4px;
+}
 .cap {
   display: flex;
   flex-wrap: wrap;

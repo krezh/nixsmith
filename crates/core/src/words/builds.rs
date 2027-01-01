@@ -169,7 +169,7 @@ pub fn summary(build: &BuildSummary, now: i64) -> String {
             let built = outputs.total.saturating_sub(outputs.in_cache);
             let what = match (built, outputs.in_cache) {
                 _ if outputs.total == 0 => return "Nothing to build".into(),
-                (0, cached) => format!("{} from the cache", count(cached, "output")),
+                (0, _) => return format!("Nothing had to be built, done in {length}"),
                 (built, 0) => count(built, "output"),
                 (built, cached) => {
                     format!(

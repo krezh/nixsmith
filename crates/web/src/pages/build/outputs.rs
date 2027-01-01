@@ -59,12 +59,9 @@ impl Named {
         self.details.state.shown().0
     }
 
-    /// The styles of its state. What was built looks different from what was in a cache.
-    pub fn class(&self) -> &'static str {
-        match self.look() {
-            Look::Done if self.details.was_in_cache => "hit",
-            look => look.class(),
-        }
+    /// Nothing had to be built for it.
+    pub fn is_cached(&self) -> bool {
+        self.details.was_in_cache && self.look() == Look::Done
     }
 
     pub fn is_running(&self) -> bool {
@@ -93,8 +90,7 @@ pub fn outputs(details: &BuildDetails, find: &str) -> Vec<Named> {
         Look::Running => 1,
         Look::Waiting => 2,
         Look::Off => 3,
-        Look::Done if !named.details.was_in_cache => 4,
-        Look::Done => 5,
+        Look::Done => 4,
     });
     found
 }
@@ -109,7 +105,7 @@ pub fn look(outputs: &[Named]) -> Look {
         .unwrap_or(Look::Done)
 }
 
-/// Such as `5 building, 5 waiting, 28 from the cache`.
+/// Such as `5 building, 5 waiting, 28 built`.
 pub fn counts(outputs: &[Named]) -> String {
     let words = |output: &Named| match output.details.state {
         WorkState::Failed | WorkState::DependencyFailed => "failed",
@@ -117,7 +113,6 @@ pub fn counts(outputs: &[Named]) -> String {
         WorkState::Waiting => "waiting",
         WorkState::Cancelled => "cancelled",
         WorkState::Skipped => "not built",
-        WorkState::Succeeded if output.details.was_in_cache => "from the cache",
         WorkState::Succeeded => "built",
     };
     let order = [
@@ -127,7 +122,6 @@ pub fn counts(outputs: &[Named]) -> String {
         "cancelled",
         "not built",
         "built",
-        "from the cache",
     ];
     let counts = order.map(|word| (outputs.iter().filter(|o| words(o) == word).count(), word));
     let counts = counts.into_iter().filter(|(count, _)| *count > 0);

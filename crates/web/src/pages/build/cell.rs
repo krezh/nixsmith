@@ -10,9 +10,7 @@ pub fn system(context: Context, output: &Named) -> impl IntoView + use<> {
     let version = version_text(output).filter(|_| output.look() != Look::Bad);
     let about = reason(&output.details);
     let name = output.name.clone();
-    // What came from a cache has no log.
-    let has_log = output.look() == Look::Done && !output.details.was_in_cache;
-    let name = match has_log {
+    let name = match output.look() == Look::Done {
         true => {
             let href = context.log_page(Some(&output.details.attribute), None);
             view! { <a href=href>{name}</a> }.into_any()
@@ -21,7 +19,7 @@ pub fn system(context: Context, output: &Named) -> impl IntoView + use<> {
     };
     view! {
         <li
-            class=format!("cell sys {}", output.class())
+            class=format!("cell sys {}", output.look().class())
             title=about
             data-moves=output.details.attribute.clone()
         >
@@ -36,18 +34,13 @@ pub fn system(context: Context, output: &Named) -> impl IntoView + use<> {
 
 /// Any other output that has no log to show.
 pub fn plain(output: &Named) -> impl IntoView + use<> {
-    let version = version_text(output).filter(|_| output.kind == Kind::Package);
     let text = match output.look() {
-        Look::Done => version.unwrap_or_else(|| match output.kind {
-            Kind::Package => String::new(),
-            _ => state_text(&output.details),
-        }),
         Look::Waiting if output.kind == Kind::Package => "Waiting".into(),
         _ => state_text(&output.details),
     };
     view! {
         <li
-            class=format!("cell {}", output.class())
+            class=format!("cell {}", output.look().class())
             title=reason(&output.details)
             data-moves=output.details.attribute.clone()
         >

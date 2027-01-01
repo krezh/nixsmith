@@ -12,21 +12,14 @@ use crate::motion::moving;
 use crate::parts::each;
 use crate::shown_state::Look;
 
-/// A stop with all outputs of one kind.
-pub fn section(context: Context, kind: Kind, outputs: Memo<Vec<Named>>) -> impl IntoView {
+/// A stop with what had to be built of one kind.
+pub fn section(
+    context: Context,
+    kind: Kind,
+    outputs: Memo<Vec<Named>>,
+    explained: Memo<BTreeSet<String>>,
+) -> impl IntoView {
     let look = Memo::new(move |_| look(&outputs.read()));
-    // A memo, because effects can miss changes of two values when one comes from the other.
-    let class = Memo::new(move |_| match look.get() {
-        Look::Done
-            if outputs
-                .read()
-                .iter()
-                .all(|output| output.details.was_in_cache) =>
-        {
-            "hit"
-        }
-        look => look.class(),
-    });
     let counts = move || counts(&outputs.read());
     let bad = Memo::new(move |_| {
         let all = outputs.read();
@@ -38,10 +31,10 @@ pub fn section(context: Context, kind: Kind, outputs: Memo<Vec<Named>>) -> impl 
         _ => jobs(context, kind, outputs).into_any(),
     };
     view! {
-        <li data-look=class>
+        <li data-look=move || look.get().class()>
             <i class="stop"></i>
             <div class="cap"><h2>{kind.title()}</h2><p>{counts}</p></div>
-            <div class="plate">{cells}{move || failures(context, &bad.read())}</div>
+            <div class="plate">{cells}{move || failures(context, &bad.read(), &explained.read())}</div>
         </li>
     }
 }
@@ -121,10 +114,7 @@ fn jobs(context: Context, kind: Kind, outputs: Memo<Vec<Named>>) -> impl IntoVie
             move || rest.get(),
             key,
             move |output| {
-                let was_built = Memo::new(move |_| {
-                    let output = output.read();
-                    output.look() == Look::Done && !output.details.was_in_cache
-                });
+                let was_built = Memo::new(move |_| output.read().look() == Look::Done);
                 move || match was_built.get() {
                     true => job(context, output, || {}).into_any(),
                     false => (move || plain(&output.read())).into_any(),

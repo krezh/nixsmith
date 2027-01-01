@@ -8,7 +8,7 @@ async fn every_page_fits() {
     for (path, text) in [
         ("/", "homelab-tools"),
         ("/repos/nixos-config", "Pin talosctl"),
-        ("/builds/100", "treefmt-config"),
+        ("/builds/100", "more were already in the cache"),
         ("/show/busy?to=/builds/100", "building hello"),
         (log, "CC [M] mm/memcontrol.o"),
         ("/builds/100/evaluation", "evaluating…"),
@@ -20,6 +20,15 @@ async fn every_page_fits() {
         browser.sees(text).await;
         browser.fits().await;
     }
+    browser.close().await;
+}
+
+#[tokio::test]
+async fn what_was_in_a_cache_fits() {
+    let browser = Browser::open(sample::named("cached"), PHONE, "/builds/100").await;
+    browser.click(".cached .sh").await;
+    browser.sees("treefmt-config").await;
+    browser.fits().await;
     browser.close().await;
 }
 

@@ -139,7 +139,10 @@ impl Database {
 
 impl BuildWork {
     pub fn details(&self, build: BuildSummary) -> Result<BuildDetails, sqlx::Error> {
-        let shared: Vec<&Derivation> = self.shared().collect();
+        let own: BTreeSet<Option<i64>> = self.outputs.iter().map(|o| o.derivation_id).collect();
+        // An output that others need is shown as an output.
+        let shared = self.shared().filter(|d| !own.contains(&Some(d.id)));
+        let shared: Vec<&Derivation> = shared.collect();
         let outputs = self.outputs.iter().map(|output| self.output(output));
         Ok(BuildDetails {
             build,

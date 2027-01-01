@@ -180,7 +180,7 @@ async fn one_connection_follows_every_log_of_a_build(pool: PgPool) {
     let details: BuildDetails = site
         .read(&format!("builds/{}", site.closed), Some(ALEX))
         .await;
-    let steps = &details.shared.steps;
+    let steps = &details.outputs[1].progress.steps;
     assert_eq!((steps.len(), steps[0].name.as_str()), (1, "shared"));
     assert!(steps[0].finished_at.is_none());
     assert!(details.outputs[0].progress.steps[0].finished_at.is_some());

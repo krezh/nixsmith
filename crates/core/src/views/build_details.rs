@@ -28,7 +28,8 @@ pub struct BuildDetails {
     pub build: BuildSummary,
     /// The newest evaluation of the flake.
     pub evaluation: Option<Period>,
-    /// What several outputs need, which is built once for all of them.
+    /// What several outputs need, which is built once for all of them. Without what is an output
+    /// itself.
     pub shared: Progress,
     /// Derivations that did not have to be built. Nothing until that is known.
     pub derivations_in_caches: Option<u64>,

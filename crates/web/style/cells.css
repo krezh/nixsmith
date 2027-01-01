@@ -7,6 +7,9 @@
   margin-top: 1px;
 }
 .cells.pkgs {
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+}
+.cached .cells {
   grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
 }
 .cell {
@@ -106,6 +109,10 @@
   font-weight: 600;
   flex: 0 0 auto;
   max-width: 80%;
+}
+.pkgs .sh b {
+  flex: 1 1 auto;
+  max-width: none;
 }
 .pkgs span {
   flex: 0 1 auto;
