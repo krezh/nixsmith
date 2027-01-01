@@ -7,6 +7,21 @@ def paths_of(cache: str) -> set[str]:
     return set(names.splitlines())
 
 
+with subtest("A second cache without limits has a path"):
+    save_secret("system-readers", {"laptop": "read-password"})
+    save_secret("system-pushers", {"ci": "push-token"})
+    save_secret(
+        "system-signing",
+        {
+            "trusted": signing_key("nixsmith-system-1"),
+            "untrusted": signing_key("nixsmith-system-untrusted-1"),
+        },
+    )
+    control.succeed(apply(resource("Cache", "system", CACHE_SPEC)))
+    control.succeed("kubectl wait --timeout=-1s --for=condition=Ready cache/system")
+    push_file("unlimited")
+    t.assertEqual(paths_of("system"), {"unlimited"})
+
 with subtest("Clean-up removes what is old and keeps what branches need"):
     commit = commit_flake(
         "cat > flake.nix <<'EOF'\n"

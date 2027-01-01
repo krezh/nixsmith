@@ -1,6 +1,3 @@
-import json
-from typing import Any
-
 FLAKE = f"git+http://{SERVICES_IP}:3000/nixsmith/test-flake.git"
 BUILD_ALL = f"""
 set -eu
@@ -60,8 +57,6 @@ def run_pod(pod: dict[str, Any]) -> tuple[str, str]:
     print(output)
     return phase, output
 
-
-start_cluster()
 
 with subtest("PostgreSQL accepts the test user"):
     services.succeed("psql postgresql://nixsmith:nixsmith@127.0.0.1/nixsmith -c 'SELECT 1'")

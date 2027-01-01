@@ -84,7 +84,7 @@
           };
           publish = publishing.${system}.test;
         }
-      )) { x86_64-linux.e2e = e2e.test; };
+      )) { x86_64-linux = e2e.tests; };
 
       packages = lib.recursiveUpdate (forAllSystems (
         system:

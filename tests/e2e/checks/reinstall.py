@@ -15,12 +15,6 @@ def lose_file(name: str) -> None:
     services.succeed(f"aws s3 rm s3://nixsmith/chunks/{chunks[0][:2]}/{chunks[0]}.zst")
 
 
-def push_file(name: str) -> str:
-    path = services.succeed(f"echo {name} > /tmp/{name} && nix-store --add /tmp/{name}").strip()
-    services.succeed(f"{login} nixsmith push system {path}")
-    return path
-
-
 def read_from(cache: str, name: str) -> str:
     """The contents of a path, read with its signature checked."""
     path = query(f"SELECT DISTINCT path FROM cache_paths WHERE path LIKE '%-{name}'")
@@ -73,7 +67,10 @@ def times_built(commit: str) -> str:
     )
 
 
+MAIN_CACHE = {**MAIN_CACHE, "retention": {"maxAge": "30d"}}
+
 with subtest("A new cluster goes on with the current database and bucket"):
+    add_foreign_webhook()
     apply_resources()
     current = commit_echo("current")
     wait_for_build(build_of(current), "succeeded")
@@ -87,7 +84,7 @@ with subtest("A new cluster goes on with the current database and bucket"):
     print(server_log())
     t.assertIn("every file that the database needs is in S3", server_log())
     t.assertEqual(public_keys(), served_keys)
-    worker.succeed(f"rm -rf /tmp/new && {fetch('/tmp/new', keys[1])}")
+    worker.succeed(f"rm -rf /tmp/new && {fetch('/tmp/new', keys[1], small)}")
     t.assertEqual(read_from("main", "current"), "current")
     t.assertEqual(read_from("system", "early"), "early")
     t.assertEqual(len(webhooks()), 2)
@@ -140,7 +137,7 @@ with subtest("A new cluster repairs what an older database does not fit"):
     t.assertIn("-early", named)
     t.assertEqual(public_keys(), served_keys)
     t.assertEqual(read_from("main", "current"), "current")
-    worker.succeed(f"rm -rf /tmp/new && {fetch('/tmp/new', keys[1])}")
+    worker.succeed(f"rm -rf /tmp/new && {fetch('/tmp/new', keys[1], small)}")
     # Clean-up knows the files that are newer than the database.
     wait_until(
         services,
