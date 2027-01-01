@@ -1,7 +1,7 @@
 use nixsmith_core::views::{BuildState, BuildSummary, WorkState};
-use nixsmith_core::words::{count, first_line, outcome};
+use nixsmith_core::words::{NAMES, count, duration, failure, outcome, output_names, several};
 use nixsmith_core::{CommitStatus, StatusState, percent_encode};
-use nixsmith_store::{CommitResult, OutputResult};
+use nixsmith_store::{CommitResult, FirstOutputs, OutputResult};
 
 /// GitHub refuses longer ones.
 const MAX_DESCRIPTION: usize = 140;
@@ -26,28 +26,75 @@ pub fn wanted(result: &CommitResult, public_url: &str) -> Vec<CommitStatus> {
 fn overall(result: &CommitResult, page: &str) -> CommitStatus {
     let build = &result.build;
     let (state, text) = match build.state {
-        BuildState::Building if build.outputs.total > 0 => {
-            let outputs = count(build.outputs.total, "output");
-            (StatusState::Pending, format!("Building {outputs}"))
-        }
+        BuildState::Building if build.outputs.total > 0 => (StatusState::Pending, building(result)),
         BuildState::Queued | BuildState::Evaluating | BuildState::Building => {
             (StatusState::Pending, outcome(build))
         }
-        BuildState::Succeeded => (StatusState::Success, outcome(build)),
-        BuildState::Failed => (StatusState::Failure, failure(result)),
+        BuildState::Succeeded => (StatusState::Success, success(result)),
+        BuildState::Failed => (StatusState::Failure, failed(result)),
         BuildState::Cancelled => (StatusState::Error, cancelled(build.reason.as_deref())),
         BuildState::NotAllowed => (StatusState::Error, format!("Not built: {}", outcome(build))),
     };
     status(None, state, &text, page.into())
 }
 
-fn failure(result: &CommitResult) -> String {
-    let text = outcome(&result.build);
-    let listed = result.outputs.iter().filter(|output| has_failed(output));
-    let listed = listed.count() as u64;
-    match result.build.outputs.failed.saturating_sub(listed) {
-        0 => text,
-        others => format!("{text}, {others} of them not listed here"),
+/// Names what is built already too, since the text is not sent again for each output.
+fn building(result: &CommitResult) -> String {
+    match &result.to_build {
+        Some(outputs) if outputs.total > 0 => {
+            let names = named(outputs);
+            format!("Building {names}{}", from_cache(&result.build))
+        }
+        _ => format!("Building {}", count(result.build.outputs.total, "output")),
+    }
+}
+
+fn success(result: &CommitResult) -> String {
+    let build = &result.build;
+    if result.built.total == 0 {
+        return outcome(build);
+    }
+    let names = named(&result.built);
+    let length = build
+        .finished_at
+        .map(|end| duration(end - build.started_at));
+    let length = length.map_or_else(String::new, |length| format!(" in {length}"));
+    format!("Built {names}{length}{}", from_cache(build))
+}
+
+fn failed(result: &CommitResult) -> String {
+    let total = result.build.outputs.failed;
+    let mut failed: Vec<_> = result.outputs.iter().filter(|o| has_failed(o)).collect();
+    if failed.is_empty() {
+        return outcome(&result.build);
+    }
+    // What failed itself comes before what needs it.
+    failed.sort_by_key(|output| output.state == WorkState::DependencyFailed);
+    let first = failed.iter().take(NAMES);
+    let names = named(&FirstOutputs {
+        first: first.map(|output| output.attribute.clone()).collect(),
+        total,
+    });
+    let others = match total.saturating_sub(failed.len() as u64) {
+        0 => String::new(),
+        others => format!(", {others} of them not listed here"),
+    };
+    let built = match result.built.total {
+        0 => String::new(),
+        _ => format!(", built {}", named(&result.built)),
+    };
+    format!("{names} failed{others}{built}{}", from_cache(&result.build))
+}
+
+fn named(outputs: &FirstOutputs) -> String {
+    let total = usize::try_from(outputs.total).unwrap_or(usize::MAX);
+    several(&output_names(&outputs.first), total)
+}
+
+fn from_cache(build: &BuildSummary) -> String {
+    match build.outputs.in_cache {
+        0 => String::new(),
+        cached => format!(", {cached} from the cache"),
     }
 }
 
@@ -71,7 +118,7 @@ fn of_output(output: &OutputResult, page: &str) -> CommitStatus {
         WorkState::Waiting | WorkState::Building => (StatusState::Pending, "Building again".into()),
         WorkState::Succeeded => (StatusState::Success, "Built".into()),
         WorkState::Failed | WorkState::DependencyFailed => {
-            let reason = output.reason.as_deref().map(first_line);
+            let reason = output.reason.as_deref().map(failure);
             let reason = reason.filter(|reason| !reason.is_empty());
             (
                 StatusState::Failure,

@@ -133,7 +133,7 @@ with subtest("A pull request of the team is built as trusted code"):
     proposal = open_pull_request("nixsmith", "proposal")
     build = wait_for_pull_request(proposal, commit, "succeeded")
     t.assertEqual(scope_of(build), "")
-    wait_for_status(commit, "success", "1 output")
+    wait_for_status(commit, "success", "Built proposed in ")
     for refused_build in refused_builds:
         t.assertEqual(pods_of(refused_build), "0")
 
@@ -188,7 +188,7 @@ with subtest("A hostile pull request reaches nothing in the cluster"):
             "unsandboxed|failed",
         ],
     )
-    statuses = wait_for_status(hostile_commit, "failure", "4 of 5 outputs failed", count=5)
+    statuses = wait_for_status(hostile_commit, "failure", "imported, internal and 2 more failed, built intruder", count=5)
     t.assertEqual(len(statuses), 5)
     t.assertEqual(api(log_name(build, ".intruder")), "server\nend\n")
     for message in ["allow-import-from-derivation", "pure evaluation mode", "__noChroot"]:

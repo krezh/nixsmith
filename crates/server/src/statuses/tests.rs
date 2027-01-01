@@ -138,7 +138,7 @@ async fn a_build_is_reported_from_start_to_end(pool: PgPool) {
     assert_eq!(test.send().await, None);
     let [overall, output] = test.told().try_into().unwrap();
     assert_eq!(overall.state, StatusState::Failure);
-    assert_eq!(overall.description, "1 of 1 output failed");
+    assert_eq!(overall.description, "a failed");
     assert_eq!(output.context(), "nixsmith: checks.x86_64-linux.a");
     assert_eq!(
         (output.state, output.description.as_str()),
@@ -181,6 +181,45 @@ async fn outputs_that_fail_during_a_build_are_reported_early(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn what_has_to_be_built_is_named_once_the_caches_are_asked(pool: PgPool) {
+    let mut test = Test::new(pool).await;
+    test.build(None, "building").await;
+    test.run(
+        "INSERT INTO derivations (path, name, system)
+         SELECT repeat(name, 32) || '-' || name || '.drv', name, 'x86_64-linux'
+         FROM unnest('{a,b,c}'::text[]) AS name",
+    )
+    .await;
+    test.run(
+        "INSERT INTO outputs (build_id, attribute, system, derivation_id)
+         SELECT builds.id, CASE name WHEN 'c' THEN 'nixosConfigurations.c' ELSE name END,
+             'x86_64-linux', derivations.id FROM builds, derivations",
+    )
+    .await;
+    test.send().await;
+    let asking = (StatusState::Pending, "Building 3 outputs".into());
+    assert_eq!(test.overall(), asking);
+
+    test.run("UPDATE outputs SET state = 'succeeded', was_in_cache = true WHERE attribute = 'a'")
+        .await;
+    test.run("UPDATE builds SET planned_at = now()").await;
+    test.run("UPDATE status_updates SET tried_at = now() - interval '10 seconds'")
+        .await;
+    test.send().await;
+    let expected = "Building c and b, 1 from the cache";
+    assert_eq!(test.overall(), (StatusState::Pending, expected.into()));
+
+    test.run("UPDATE outputs SET state = 'succeeded'").await;
+    test.run(
+        "UPDATE builds SET state = 'succeeded', finished_at = created_at + interval '2 minutes'",
+    )
+    .await;
+    test.send().await;
+    let expected = "Built c and b in 2 min, 1 from the cache";
+    assert_eq!(test.overall(), (StatusState::Success, expected.into()));
+}
+
+#[sqlx::test(migrations = false)]
 async fn only_some_of_many_failures_get_a_status(pool: PgPool) {
     let mut test = Test::new(pool).await;
     let build = test.build(None, "building").await;
@@ -190,7 +229,7 @@ async fn only_some_of_many_failures_get_a_status(pool: PgPool) {
     test.send().await;
     let told = test.told();
     assert_eq!(told.len(), 1 + usize::from(MAX_FAILURES));
-    let expected = "25 of 25 outputs failed, 5 of them not listed here";
+    let expected = "a, b and 23 more failed, 5 of them not listed here";
     assert_eq!(told[0].description, expected);
 }
 

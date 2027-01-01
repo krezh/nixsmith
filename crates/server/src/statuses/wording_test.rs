@@ -33,10 +33,19 @@ fn output(attribute: &str, state: WorkState, reason: Option<&str>) -> OutputResu
     }
 }
 
+fn first(attributes: &[&str], total: u64) -> FirstOutputs {
+    FirstOutputs {
+        first: attributes.iter().map(|a| (*a).into()).collect(),
+        total,
+    }
+}
+
 fn overall_of(build: BuildSummary) -> (StatusState, String) {
     let result = CommitResult {
         build,
         outputs: vec![],
+        to_build: None,
+        built: FirstOutputs::default(),
         sent: vec![],
     };
     let [status] = wanted(&result, URL).try_into().unwrap();
@@ -112,12 +121,14 @@ fn failed_outputs_link_to_their_logs() {
             ),
             unread,
         ],
+        to_build: None,
+        built: first(&["nixosConfigurations.mars"], 1),
         sent: vec![],
     };
     let statuses = wanted(&result, URL);
     assert_eq!(
         statuses[0].description,
-        "25 of 43 outputs failed, 23 of them not listed here"
+        "b, a b and 23 more failed, 23 of them not listed here, built mars"
     );
     assert_eq!(
         statuses[1],
@@ -133,11 +144,52 @@ fn failed_outputs_link_to_their_logs() {
 }
 
 #[test]
+fn what_was_built_is_named() {
+    let mars = "nixosConfigurations.mars";
+    let hello = "packages.x86_64-linux.hello";
+    let mut result = CommitResult {
+        build: build(BuildState::Building, 45, 0),
+        outputs: vec![],
+        to_build: None,
+        built: FirstOutputs::default(),
+        sent: vec![],
+    };
+    result.build.outputs.in_cache = 43;
+    let text = |result: &CommitResult| wanted(result, URL).remove(0).description;
+    // The caches are not asked yet.
+    assert_eq!(text(&result), "Building 45 outputs");
+    result.to_build = Some(first(&[mars, hello], 2));
+    let expected = "Building mars and hello, 43 from the cache";
+    assert_eq!(text(&result), expected);
+
+    result.build.state = BuildState::Succeeded;
+    result.build.finished_at = Some(14 * 60);
+    result.built = first(&[mars, hello], 2);
+    let expected = "Built mars and hello in 14 min, 43 from the cache";
+    assert_eq!(text(&result), expected);
+    result.built = FirstOutputs::default();
+    result.build.outputs.in_cache = 45;
+    assert_eq!(text(&result), "45 outputs, all from the cache");
+
+    result.build.state = BuildState::Failed;
+    result.build.outputs.failed = 1;
+    result.build.outputs.in_cache = 43;
+    result.built = first(&[mars], 1);
+    let reason = "builder failed with exit code 2.\nLast 2 log lines:\n> x.c:1: error: no\n> end";
+    result.outputs = vec![output(hello, WorkState::Failed, Some(reason))];
+    let expected = "hello failed, built mars, 43 from the cache";
+    assert_eq!(text(&result), expected);
+    assert_eq!(wanted(&result, URL)[1].description, "x.c:1: error: no");
+}
+
+#[test]
 fn outputs_that_failed_before_are_updated() {
     let sent = status(Some("gone"), StatusState::Failure, "Failed", URL.into());
     let result = |state, output_state| CommitResult {
         build: build(state, 2, 0),
         outputs: vec![output("known", output_state, None)],
+        to_build: None,
+        built: FirstOutputs::default(),
         sent: vec![sent.clone()],
     };
     for (state, output_state, known, gone) in [

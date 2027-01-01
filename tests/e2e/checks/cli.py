@@ -72,7 +72,7 @@ with subtest("The command line program follows a log, and cancels the build"):
     )
     wait_until(services, "grep '^first line' /tmp/cli-log")
     services.fail("grep ended /tmp/cli-log")
-    wait_for_status(commit, "pending", "Building 1 output")
+    wait_for_status(commit, "pending", "Building endless")
     cli(f"cancel {endless}")
     reason = query(f"SELECT reason FROM builds WHERE id = {endless}")
     t.assertRegex(reason, "^Cancelled by ")

@@ -67,7 +67,7 @@ pub use pushes::{BranchHeads, BranchPush, PushResult, WantedBranch, WantedBuild}
 pub use scope::ScopeId;
 pub use sessions::{NewSession, Session};
 pub use sqlx::Error;
-pub use statuses::{CommitResult, OutputResult, StatusUpdate};
+pub use statuses::{CommitResult, FirstOutputs, OutputResult, StatusUpdate};
 pub use steps::{RunningStep, StepEnding, WaitingStep};
 pub use storage_check::{LostFiles, LostPush, Repaired};
 pub use upstream_paths::UpstreamAnswer;
