@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.2](https://github.com/krezh/nixsmith/compare/0.3.1...0.3.2) (2027-01-01)
+
+
+### Features
+
+* **server:** name what was built and what failed in statuses ([#28](https://github.com/krezh/nixsmith/issues/28)) ([d9b2f6f](https://github.com/krezh/nixsmith/commit/d9b2f6f7655eba769a8d1e5f0a9fac1a7f625931))
+* **web:** new look with live logs for each step ([#23](https://github.com/krezh/nixsmith/issues/23)) ([2cd5917](https://github.com/krezh/nixsmith/commit/2cd5917ff39c31058bb6d3aabbc74864145fc524))
+* **web:** show only what a build had to build ([#25](https://github.com/krezh/nixsmith/issues/25)) ([5b62743](https://github.com/krezh/nixsmith/commit/5b62743a8a25bf473f2986f33720c774c656c542))
+* **web:** show what several outputs wait for ([#26](https://github.com/krezh/nixsmith/issues/26)) ([a6521b3](https://github.com/krezh/nixsmith/commit/a6521b3d1d663c68b9a1572a2cc0e80d228c41df))
+
+
+### Bug Fixes
+
+* **cache:** delete recipes that need each other ([05c2aca](https://github.com/krezh/nixsmith/commit/05c2aca72ebcf161b160cefa9c57092ef1bd0a0f))
+* **cargo:** update rust crate leptos (0.8.23 ➔ 0.8.24) ([#22](https://github.com/krezh/nixsmith/issues/22)) ([f70cd91](https://github.com/krezh/nixsmith/commit/f70cd913a39160d3e75d32c33f34026b2ec728b7))
+* **cargo:** update rust crate thiserror (2.0.30 ➔ 2.0.31) ([#24](https://github.com/krezh/nixsmith/issues/24)) ([046bfa6](https://github.com/krezh/nixsmith/commit/046bfa6744eab7fe668cda7cd56b97aed7a0ecd3))
+* **server:** do not warn while waiting to lead ([2d87ab3](https://github.com/krezh/nixsmith/commit/2d87ab3c1ae87edfa91b5d0cb0e6ffb11e06cef5))
+* **web:** close what is built when nobody reads its log ([#30](https://github.com/krezh/nixsmith/issues/30)) ([753950b](https://github.com/krezh/nixsmith/commit/753950ba6eb312cf8335cfe0489218161e55121c))
+
+
+### Tests
+
+* **e2e:** run in three parts at the same time ([#27](https://github.com/krezh/nixsmith/issues/27)) ([51c7433](https://github.com/krezh/nixsmith/commit/51c743321ba2d2436e8a6aed7d266e84e18e19c5))
+* run the checks faster ([50029aa](https://github.com/krezh/nixsmith/commit/50029aa7a55fba4fbabb805861adaa7c7f181dcb))
+
 ## [0.3.1](https://github.com/krezh/nixsmith/compare/0.3.0...0.3.1) (2027-01-01)
 
 
