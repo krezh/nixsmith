@@ -24,6 +24,24 @@ pub fn LogBox(
     is_read: RwSignal<bool>,
 ) -> impl IntoView {
     let lines = NodeRef::<html::Div>::new();
+    // Where it was scrolled to when the end was last shown.
+    let at_end = StoredValue::new(0);
+    let follow = move |lines: &Element| {
+        lines.set_scroll_top(lines.scroll_height());
+        at_end.set_value(lines.scroll_top());
+    };
+    // The end also moves away when the lines need more room. Only people scroll up.
+    let is_away = move |lines: &Element| {
+        let (top, end) = (
+            lines.scroll_top(),
+            lines.scroll_height() - lines.client_height(),
+        );
+        let is_far = top < end - AWAY;
+        if !is_far {
+            at_end.set_value(top);
+        }
+        is_far && (is_read.get_untracked() || top < at_end.get_value())
+    };
     let is_empty = {
         let tail = tail.clone();
         Memo::new(move |_| tail.with(|tail| tail.lines.is_empty()))
@@ -34,9 +52,7 @@ pub fn LogBox(
             return shown;
         };
         // New lines can come before the browser has said that someone scrolled.
-        let end = lines.scroll_height() - lines.client_height();
-        let is_away = lines.scroll_top() < end - AWAY;
-        if is_away && !is_read.get_untracked() {
+        if !is_read.get_untracked() && is_away(&lines) {
             is_read.set(true);
         }
         let now = tail.with(|tail| {
@@ -55,7 +71,7 @@ pub fn LogBox(
                     first.remove();
                 }
             }
-            lines.set_scroll_top(lines.scroll_height());
+            follow(&lines);
         }
         now
     });
@@ -63,13 +79,12 @@ pub fn LogBox(
     let element = move || lines.get().map(|lines| -> Element { lines.into() });
     on_resize(element, move |lines| {
         if is_read.try_get_untracked() == Some(false) {
-            lines.set_scroll_top(lines.scroll_height());
+            follow(lines);
         }
     });
     let scrolled = move |_| {
         if let Some(lines) = lines.get_untracked() {
-            let end = lines.scroll_height() - lines.client_height();
-            let is_away = lines.scroll_top() < end - AWAY;
+            let is_away = is_away(&lines);
             if is_read.get_untracked() != is_away {
                 is_read.set(is_away);
             }
