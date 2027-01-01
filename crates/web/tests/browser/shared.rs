@@ -168,6 +168,25 @@ async fn it_closes_when_everything_is_built() {
 }
 
 #[tokio::test]
+async fn it_closes_when_nobody_scrolled_but_the_lines_became_taller() {
+    let browser = Browser::open(sample::named("sharing"), WIDE, "/builds/100").await;
+    browser.sees("Compiling mesa-26.3.1/39.c").await;
+    let taller = "const style = document.createElement('style');
+        style.textContent = '.lines div { line-height: 2.2 }';
+        document.head.append(style)";
+    browser.run(taller).await;
+    browser.server.change(|world| {
+        let all = world.details[&BUILD].shared_derivations.clone();
+        for shared in all {
+            go_on(world, &shared.details.name);
+        }
+    });
+    browser.click(".shared > .sh").await;
+    browser.sees("curl-8.19.0").await;
+    browser.close().await;
+}
+
+#[tokio::test]
 async fn it_fits_on_a_phone() {
     for name in ["sharing", "unshared", "full"] {
         let browser = Browser::open(sample::named(name), PHONE, "/builds/100").await;
