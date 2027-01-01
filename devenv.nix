@@ -12,6 +12,7 @@ in
   services.postgres = {
     enable = true;
     package = pkgs.postgresql_18;
+    settings = import ./nix/test-database.nix;
   };
   env.DATABASE_URL = "postgres:///postgres?host=${config.env.PGHOST}";
 

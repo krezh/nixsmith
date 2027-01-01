@@ -16,33 +16,32 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           web = import ./nix/web.nix { inherit lib pkgs; };
-          workspace =
+          tests =
             postgresql:
-            import ./nix/workspace.nix {
+            import ./nix/tests.nix {
               inherit
                 lib
                 pkgs
                 postgresql
                 web
                 ;
+              workspace = programs.${system};
             };
         in
         {
           inherit web;
           chart = import ./nix/chart.nix { inherit lib pkgs; };
           cli = import ./nix/cli.nix { inherit lib pkgs; };
-          workspace-postgresql-18 = workspace pkgs.postgresql_18;
-          workspace-postgresql-19 = workspace pkgs.postgresql_19;
+          workspace-postgresql-18 = tests pkgs.postgresql_18;
+          workspace-postgresql-19 = tests pkgs.postgresql_19;
         }
       );
       programs = forAllSystems (
         system:
-        # The checks run the tests, and only those need the web UI.
-        workspaces.${system}.workspace-postgresql-18.overrideAttrs (previous: {
-          pname = "nixsmith-programs";
-          doCheck = false;
-          env = removeAttrs previous.env [ "WEB_DIR" ];
-        })
+        import ./nix/workspace.nix {
+          inherit lib;
+          pkgs = nixpkgs.legacyPackages.${system};
+        }
       );
       images = forAllSystems (
         system:

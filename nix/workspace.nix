@@ -1,15 +1,10 @@
-{
-  lib,
-  pkgs,
-  postgresql,
-  web,
-}:
+{ lib, pkgs }:
 
 let
   bindings = import ./bindings.nix { inherit lib pkgs; };
 in
 pkgs.rustPlatform.buildRustPackage {
-  pname = "nixsmith-workspace";
+  pname = "nixsmith-programs";
   version = (lib.importTOML ../Cargo.toml).workspace.package.version;
 
   src = lib.fileset.toSource {
@@ -32,27 +27,9 @@ pkgs.rustPlatform.buildRustPackage {
   ]
   ++ bindings.buildInputs;
 
-  nativeCheckInputs = [
-    pkgs.cacert
-    pkgs.chromedriver
-    pkgs.chromium
-    pkgs.forgejo
-    pkgs.gitMinimal
-    pkgs.gitea
-    postgresql
-    pkgs.postgresqlTestHook
-  ];
-  env = bindings.env // {
-    WEB_DIR = web;
-    # Chromium draws no text without any system font.
-    FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
-    postgresqlTestUserOptions = "LOGIN CREATEDB";
-  };
-  # Chromium writes to its home directory.
-  postgresqlTestSetupPost = ''
-    export HOME=$TMPDIR
-    export DATABASE_URL="postgres:///$PGDATABASE?host=$PGHOST"
-  '';
+  inherit (bindings) env;
+  # See tests.nix.
+  doCheck = false;
 
   meta = {
     description = "Kubernetes-native CI, builder and cache for Nix";
