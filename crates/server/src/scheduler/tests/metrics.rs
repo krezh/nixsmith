@@ -100,6 +100,28 @@ async fn metrics_still_count_deleted_builds(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn bounds_that_no_build_was_fast_enough_for_count_zero(pool: PgPool) {
+    let world = World::new(pool).await;
+    let build = world.queued_build("app").await;
+    query("UPDATE builds SET created_at = now() - interval '100 seconds' WHERE id = $1")
+        .bind(build)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    query("UPDATE builds SET state = 'failed', finished_at = now() WHERE id = $1")
+        .bind(build)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    let times = world.metrics("build_duration").await;
+    for (up_to, builds) in [("30", 0), ("60", 0), ("120", 1), ("+Inf", 1)] {
+        let end = format!(r#"le="{up_to}"}} {builds}"#);
+        let found = times.iter().any(|line| line.ends_with(&end));
+        assert!(found, "{end} is not in {times:#?}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_retried_build_counts_from_the_retry(pool: PgPool) {
     let world = World::new(pool).await;
     let build = world.queued_build("app").await;

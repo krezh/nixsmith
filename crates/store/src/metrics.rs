@@ -62,8 +62,8 @@ impl Database {
     pub async fn build_times(&self) -> Result<Vec<BuildTimes>, sqlx::Error> {
         query_as(
             "SELECT resource_name AS repo, state, bound AS up_to,
-                 sum(builds) FILTER (WHERE up_to <= bound)::bigint AS builds,
-                 sum(seconds) FILTER (WHERE up_to <= bound) AS seconds
+                 coalesce(sum(builds) FILTER (WHERE up_to <= bound), 0)::bigint AS builds,
+                 coalesce(sum(seconds) FILTER (WHERE up_to <= bound), 0) AS seconds
              FROM build_times JOIN repos ON repos.id = repo_id
              CROSS JOIN unnest(build_time_bounds()) AS bound
              GROUP BY resource_name, state, bound ORDER BY resource_name, state, bound",
