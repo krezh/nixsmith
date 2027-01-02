@@ -191,6 +191,7 @@ spec:
 
 - `builder` and `evaluator` replace the chart's limits for this policy. This also counts for lower ones.
 - `maxMemory` is how far the memory of a pod can grow while it builds. It has to fit on a node.
+- The chart's builder pods reserve 2 GiB and may use 8 GiB from the start. Less makes their downloads slower. On small nodes, set a lower `resources.limits.memory`, or several builds on one node can use more than it has.
 - `features` are the Nix system features that the pods offer. An output that needs another one is skipped, with the reason.
 - `bigDerivations` get a pod of their own, so that others do not wait for them.
 - CPU has no limit by default. Builds get what others do not need.

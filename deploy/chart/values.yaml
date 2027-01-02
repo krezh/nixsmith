@@ -84,7 +84,8 @@ workers:
         memory: 2Gi
         ephemeral-storage: 5Gi
       limits:
-        memory: 2Gi
+        # With little memory, downloads wait for the disk.
+        memory: 8Gi
         ephemeral-storage: 100Gi
     # A build that needs more memory gets it while it runs, up to this. Has to fit on a node.
     maxMemory: 16Gi
