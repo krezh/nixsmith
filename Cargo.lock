@@ -2943,7 +2943,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-api"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-compression",
  "aws-lc-rs",
@@ -2975,7 +2975,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-builder"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "futures",
  "nixsmith-core",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-cache"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-compression",
  "base64 0.23.1",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-cli"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3032,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-client"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-compression",
  "futures",
@@ -3048,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-engine"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "nixsmith-core",
  "thiserror 2.0.32",
@@ -3071,7 +3071,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-eval"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "evix",
  "futures",
@@ -3086,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-evaluator"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "nixsmith-core",
  "nixsmith-eval",
@@ -3099,7 +3099,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-forge"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -3115,7 +3115,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-k8s"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "futures",
  "k8s-openapi",
@@ -3131,7 +3131,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-login"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "openidconnect",
  "reqwest",
@@ -3142,7 +3142,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-logs"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-compression",
  "futures",
@@ -3158,11 +3158,11 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-scheduler"
-version = "0.3.2"
+version = "0.3.3"
 
 [[package]]
 name = "nixsmith-server"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "axum",
  "futures",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-store"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3208,14 +3208,14 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-structure"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "nixsmith-web"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "axum",
  "fantoccini",
@@ -3239,7 +3239,7 @@ dependencies = [
 
 [[package]]
 name = "nixsmith-worker"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-compression",
  "bytes",
