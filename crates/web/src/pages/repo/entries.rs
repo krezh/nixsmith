@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use nixsmith_core::views::{BuildState, BuildSummary, RefKind};
 use nixsmith_core::words::{split_number, title};
@@ -39,7 +39,7 @@ pub struct DayOfBuilds {
     pub entries: Vec<Entry>,
 }
 
-/// `open` has the cancelled builds that someone wants to see.
+/// The newest day is first. `open` has the cancelled builds that someone wants to see.
 pub fn days(builds: &[BuildSummary], open: &BTreeSet<i64>) -> Vec<DayOfBuilds> {
     let mut pull_requests: HashMap<&str, &BuildSummary> = HashMap::new();
     for build in builds {
@@ -53,7 +53,8 @@ pub fn days(builds: &[BuildSummary], open: &BTreeSet<i64>) -> Vec<DayOfBuilds> {
         pull_request(&builds[index]).is_none().then_some(number)
     };
     let all_merged: BTreeSet<&str> = (0..builds.len()).filter_map(merged).collect();
-    let mut days: Vec<DayOfBuilds> = Vec::new();
+    // Builds are in the order of their numbers, but one that is tried again starts later.
+    let mut days: BTreeMap<Day, DayOfBuilds> = BTreeMap::new();
     for (index, build) in builds.iter().enumerate() {
         // It is next to the commit that it became.
         let is_merged = pull_request(build).is_some_and(|number| all_merged.contains(number));
@@ -61,25 +62,22 @@ pub fn days(builds: &[BuildSummary], open: &BTreeSet<i64>) -> Vec<DayOfBuilds> {
             continue;
         }
         let day = Day::of(build.started_at);
-        if days.last().is_none_or(|last| last.day != day) {
-            days.push(DayOfBuilds {
-                day,
-                time: build.started_at,
-                entries: Vec::new(),
-            });
-        }
+        let on_day = days.entry(day).or_insert_with(|| DayOfBuilds {
+            day,
+            time: build.started_at,
+            entries: Vec::new(),
+        });
         let pull_request = merged(index).and_then(|number| pull_requests.get(number));
-        if let Some(today) = days.last_mut() {
-            today.entries.push(Entry::Build {
-                build: Box::new(build.clone()),
-                pull_request: pull_request.map(|build| Box::new((*build).clone())),
-            });
-        }
+        on_day.entries.push(Entry::Build {
+            build: Box::new(build.clone()),
+            pull_request: pull_request.map(|build| Box::new((*build).clone())),
+        });
     }
-    for day in &mut days {
-        day.entries = fold(std::mem::take(&mut day.entries), open);
-    }
-    days
+    let days = days.into_values().rev().map(|mut day| {
+        day.entries = fold(day.entries, open);
+        day
+    });
+    days.collect()
 }
 
 fn fold(entries: Vec<Entry>, open: &BTreeSet<i64>) -> Vec<Entry> {

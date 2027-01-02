@@ -18,7 +18,6 @@ async fn its_builds() {
         "Cancelled, a newer commit replaced this one",
         "Not built, the author is not part of the team",
         "1 built, 41 from the cache",
-        "Today",
     ] {
         browser.sees(text).await;
     }
@@ -28,7 +27,7 @@ async fn its_builds() {
         .run("return document.querySelectorAll('a.t').length")
         .await;
     assert_eq!(links, json!(7));
-    browser.click("a.t").await;
+    browser.click("a.t[href$='/100']").await;
     browser.sees("Shared dependencies").await;
     assert_eq!(browser.path().await, "/builds/100");
     browser.close().await;
@@ -99,7 +98,37 @@ fn with_older_builds() -> World {
         build.title = Some(format!("Older build {id}"));
         world.builds.push(build);
     }
+    // All on one day, so that they are in the order of their numbers.
+    let started_at = world.builds[0].started_at;
+    for build in &mut world.builds {
+        build.started_at = started_at;
+    }
     world
+}
+
+/// A build that is tried again starts later than the ones after it.
+#[tokio::test]
+async fn each_day_is_there_once_with_all_its_builds() {
+    let mut world = sample::full();
+    world.builds.truncate(4);
+    let now = sample::now();
+    let yesterday = now - 24 * 3600;
+    for (build, started_at) in world
+        .builds
+        .iter_mut()
+        .zip([yesterday, now, yesterday, now])
+    {
+        build.started_at = started_at;
+    }
+    let browser = Browser::open(world, WIDE, "/repos/nixos-config").await;
+    let days = "[...document.querySelectorAll('.day')].map(day => day.querySelector('h2')\
+                .textContent + [...day.querySelectorAll('.t')].map(e => ' ' + e.textContent))";
+    let expected = "Today Try the new kernel, Reformat panel\
+                    |Yesterday Update flake inputs, Improve wallpaper module";
+    browser
+        .becomes_true(&format!("{days}.join('|') === '{expected}'"))
+        .await;
+    browser.close().await;
 }
 
 #[tokio::test]

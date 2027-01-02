@@ -17,7 +17,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// A day where the reader is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Day {
     year: u32,
     month: u32,
