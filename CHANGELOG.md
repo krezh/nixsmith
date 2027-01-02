@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.3](https://github.com/krezh/nixsmith/compare/0.3.2...0.3.3) (2027-01-02)
+
+
+### Features
+
+* **cache:** download packages of upstream caches once and keep them in S3 ([#41](https://github.com/krezh/nixsmith/issues/41)) ([6381238](https://github.com/krezh/nixsmith/commit/6381238080cea19b6634bd40eba893d945e519a6))
+* **chart:** let builder pods use 8 GiB from the start ([#40](https://github.com/krezh/nixsmith/issues/40)) ([6a56f61](https://github.com/krezh/nixsmith/commit/6a56f61850edc50989392aafa7ce71652b373156))
+* show what a flake warns about ([#32](https://github.com/krezh/nixsmith/issues/32)) ([8be5d0a](https://github.com/krezh/nixsmith/commit/8be5d0abaa22ecebe1f540a6965817582d395a34))
+
+
+### Bug Fixes
+
+* **cargo:** update rust crate thiserror (2.0.31 ➔ 2.0.32) ([#42](https://github.com/krezh/nixsmith/issues/42)) ([b8f6721](https://github.com/krezh/nixsmith/commit/b8f6721bc559ba6eed9515c6256a30a1e9e6bb9e))
+* **web:** say when a pod downloads instead of waiting for one ([#37](https://github.com/krezh/nixsmith/issues/37)) ([5f14cc2](https://github.com/krezh/nixsmith/commit/5f14cc264826c2b1ee3fd1884fcc55f48fb78320))
+* **web:** show each day once in the list of builds ([#35](https://github.com/krezh/nixsmith/issues/35)) ([22b9430](https://github.com/krezh/nixsmith/commit/22b9430850cded6bee54343b5ee5d13996bbbe82))
+
+
+### Documentation
+
+* design how packages from upstream caches are kept ([#39](https://github.com/krezh/nixsmith/issues/39)) ([1b9b967](https://github.com/krezh/nixsmith/commit/1b9b96750c0bf0f9f73a9ac9c352dfa1d0889cde))
+
+
+### Miscellaneous Chores
+
+* **nix:** lock file maintenance flake.lock ([#31](https://github.com/krezh/nixsmith/issues/31)) ([f1eac49](https://github.com/krezh/nixsmith/commit/f1eac499bc3ab0334e271a9dbe657f1c91211718))
+* **renovate:** leave out what cannot be updated alone ([#36](https://github.com/krezh/nixsmith/issues/36)) ([e074fd9](https://github.com/krezh/nixsmith/commit/e074fd997e273aff473038fa4dbf82b5852230b4))
+
+
+### Tests
+
+* **e2e:** enforce network policies soon after the start ([#33](https://github.com/krezh/nixsmith/issues/33)) ([2ea4758](https://github.com/krezh/nixsmith/commit/2ea47583bfdcec8a57aaf834b0208c8670387298))
+
 ## [0.3.2](https://github.com/krezh/nixsmith/compare/0.3.1...0.3.2) (2027-01-01)
 
 
