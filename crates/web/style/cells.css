@@ -167,6 +167,10 @@
 .jobs .lines {
   height: 132px;
 }
+/* As high as a log with its link. */
+.jobs p.lines {
+  height: 174px;
+}
 .jobs .fold>div,
 .host .term {
   border-right: 1px solid var(--dark-line);

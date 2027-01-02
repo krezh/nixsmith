@@ -131,6 +131,36 @@ async fn earlier_steps_can_be_shown() {
 }
 
 #[tokio::test]
+async fn a_pod_that_gets_what_it_needs_is_not_waited_for() {
+    let browser = Browser::open(sample::named("downloading"), WIDE, "/builds/100").await;
+    let text = |name: &str| format!("document.querySelector('[data-moves$={name}]')?.innerText");
+    for (name, shown) in [
+        ("laptop", "Downloading what it needs, 1 min"),
+        ("figlet", "Downloading, 1 min"),
+        ("figlet", "Downloading what it needs"),
+        ("mars", "linux-cachyos-7.4.0: "),
+        ("installer", "Waiting for a pod"),
+        ("tmux", "Waiting for a pod"),
+    ] {
+        let text = text(name);
+        browser
+            .becomes_true(&format!("{text}?.includes('{shown}')"))
+            .await;
+    }
+    browser.sees("1 building, 1 downloading, 1 waiting").await;
+    browser.fits().await;
+    browser.server.change(|world| {
+        sample::build_package(world, "figlet");
+        let details = world.details.get_mut(&BUILD).unwrap();
+        let mut outputs = details.outputs.iter_mut();
+        let figlet = outputs.find(|output| output.attribute.ends_with(".figlet"));
+        figlet.unwrap().state = WorkState::Building;
+    });
+    browser.sees("building figlet").await;
+    browser.close().await;
+}
+
+#[tokio::test]
 async fn a_package_moves_to_the_others_when_it_is_built() {
     let browser = Browser::open(sample::named("busy"), WIDE, "/builds/100").await;
     browser.sees("building hello").await;

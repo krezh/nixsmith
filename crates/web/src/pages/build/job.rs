@@ -19,7 +19,7 @@ pub struct Job {
     pub title: AnyView,
     pub look: Memo<Look>,
     pub time: Memo<String>,
-    /// The derivation with the log. Nothing if it waits for something.
+    /// The derivation with the log. Nothing until the first one is being built.
     pub log: Memo<Option<String>>,
     pub output: Option<String>,
 }
@@ -92,7 +92,7 @@ pub fn job(context: Context, arranger: Arranger, slots: Option<Slots>, job: Job)
         let (name, output) = (name.clone(), output.clone());
         move || {
             let Some(log) = log.get() else {
-                return view! { <p class="lines">"Waiting for what it needs"</p> }.into_any();
+                return view! { <p class="lines">"Downloading what it needs"</p> }.into_any();
             };
             is_scrolled.set(false);
             let nothing = move || match is_running.get() {

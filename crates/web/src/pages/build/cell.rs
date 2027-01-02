@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 
 use super::context::Context;
-use super::outputs::{Kind, Named};
+use super::outputs::Named;
 use super::texts::{reason, state_text, version_text};
 use crate::shown_state::Look;
 
@@ -34,12 +34,7 @@ pub fn system(context: Context, output: &Named) -> impl IntoView + use<> {
 
 /// Any other output that has no log to show.
 pub fn plain(output: &Named) -> impl IntoView + use<> {
-    let text = match output.look() {
-        Look::Waiting if output.kind == Kind::Package && output.details.waits_for.total == 0 => {
-            "Waiting".into()
-        }
-        _ => state_text(&output.details),
-    };
+    let text = state_text(&output.details);
     view! {
         <li
             class=format!("cell {}", output.look().class())
