@@ -31,6 +31,22 @@ impl NarInfo {
             signatures: keys.iter().map(|key| key.sign(&cached.info)).collect(),
         }
     }
+
+    /// Where the NAR is, seen from the address of the cache.
+    pub(crate) fn file_url(&self) -> Option<&str> {
+        self.line("URL")
+    }
+
+    /// Nix takes bzip2 if it is left out.
+    pub(crate) fn compression(&self) -> &str {
+        self.line("Compression").unwrap_or("bzip2")
+    }
+
+    fn line(&self, name: &str) -> Option<&str> {
+        let mut lines = self.file.iter();
+        let (_, value) = lines.find(|(key, _)| *key == name)?;
+        Some(value)
+    }
 }
 
 impl fmt::Display for NarInfo {
@@ -70,6 +86,10 @@ impl FromStr for NarInfo {
             .flat_map(str::split_whitespace)
             .map(|r| r.parse().map_err(|_| InvalidNarInfo("References")))
             .collect::<Result<_, _>>()?;
+        let mut file = Vec::new();
+        for name in ["URL", "Compression"] {
+            file.extend(values(name).next().map(|value| (name, value.into())));
+        }
         Ok(Self {
             info: PathInfo {
                 path: parse(one("StorePath")?, "StorePath")?,
@@ -78,7 +98,7 @@ impl FromStr for NarInfo {
                 references,
                 ca: values("CA").next().map(Into::into),
             },
-            file: Vec::new(),
+            file,
             signatures: values("Sig").map(Into::into).collect(),
         })
     }

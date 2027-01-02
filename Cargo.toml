@@ -23,7 +23,7 @@ nixsmith-logs = { path = "crates/logs" }
 nixsmith-scheduler = { path = "crates/scheduler" }
 nixsmith-store = { path = "crates/store" }
 nixsmith-worker = { path = "crates/worker" }
-async-compression = { version = "0.4.55", features = ["tokio", "zstd"] }
+async-compression = { version = "0.4.55", features = ["bzip2", "tokio", "xz", "zstd"] }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
 axum = "0.8.9"
 base64 = "0.23.1"

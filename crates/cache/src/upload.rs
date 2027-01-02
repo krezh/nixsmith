@@ -7,6 +7,7 @@ use futures::{Stream, TryStreamExt};
 use nixsmith_core::{Sha256Hash, UploadedNar};
 use nixsmith_store::{ChunkId, Database, Measured, ObjectStorage, StorageError};
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncRead;
 use tokio::task::spawn_blocking;
 use tokio_util::io::StreamReader;
 
@@ -48,13 +49,8 @@ where
     let body = StreamReader::new(body.map_err(io::Error::other));
     let nar = ZstdDecoder::new(body);
     let mut meter = NarMeter::default();
-    let mut chunker = AsyncStreamCDC::new(nar, MIN_CHUNK, AVERAGE_CHUNK, MAX_CHUNK);
-    let chunks: Vec<ChunkId> = chunker
-        .as_stream()
-        .map_err(|error| UploadError::Read(error.into()))
-        .inspect_ok(|chunk| meter.add(&chunk.data))
-        .map_ok(|chunk| store(database, storage, chunk.data))
-        .try_buffered(PARALLEL_CHUNKS)
+    let mut chunker = chunker(nar);
+    let chunks: Vec<ChunkId> = store_chunks(database, storage, &mut chunker, &mut meter)
         .try_collect()
         .await?;
     let measured = meter.finish();
@@ -67,6 +63,25 @@ where
         nar_hash: measured.nar_hash,
         nar_size: measured.nar_size,
     })
+}
+
+pub(crate) fn chunker<R: AsyncRead + Unpin>(nar: R) -> AsyncStreamCDC<R> {
+    AsyncStreamCDC::new(nar, MIN_CHUNK, AVERAGE_CHUNK, MAX_CHUNK)
+}
+
+/// The chunks of a NAR in their order, each once it is stored.
+pub(crate) fn store_chunks<'a, R: AsyncRead + Unpin + Send>(
+    database: &'a Database,
+    storage: &'a ObjectStorage,
+    chunker: &'a mut AsyncStreamCDC<R>,
+    meter: &'a mut NarMeter,
+) -> impl Stream<Item = Result<ChunkId, UploadError>> + Send + 'a {
+    chunker
+        .as_stream()
+        .map_err(|error| UploadError::Read(error.into()))
+        .inspect_ok(|chunk| meter.add(&chunk.data))
+        .map_ok(move |chunk| store(database, storage, chunk.data))
+        .try_buffered(PARALLEL_CHUNKS)
 }
 
 async fn store(
@@ -103,7 +118,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[derive(Default)]
-struct NarMeter {
+pub(crate) struct NarMeter {
     hash: Sha256,
     size: u64,
     contents: FileContents,
@@ -116,7 +131,7 @@ impl NarMeter {
         self.contents.add(bytes);
     }
 
-    fn finish(self) -> Measured {
+    pub(crate) fn finish(self) -> Measured {
         Measured {
             nar_hash: Sha256Hash(self.hash.finalize().into()),
             nar_size: self.size,
