@@ -401,6 +401,100 @@ It runs on the leading server: when that starts, when the limits of a cache chan
 
 S3 keeps the parts of large uploads that were interrupted, and does not show them as files. Nixsmith writes files of up to 64 MiB in one request, so this can only happen to larger `.drv` bundles. A lifecycle rule on the bucket that aborts incomplete multipart uploads removes them.
 
+### Packages from upstream caches
+
+Planned. Every build pod starts with an empty store, so today each one downloads everything it needs from the upstream caches itself. Nixsmith will keep those packages in S3, and each one then comes over the internet once.
+
+**Measured** in January 2027, with pods that start to download at the same moment. The nodes have 10 Gbit/s between each other and 1 Gbit/s to the internet. Speeds are of compressed files and for all pods together:
+
+| Pods | From Nixsmith's cache in S3 | From cache.nixos.org |
+| ---- | --------------------------- | -------------------- |
+| 1    | 145 MB/s                    | 100 MB/s             |
+| 3    | 355 MB/s                    | 105 MB/s             |
+| 6    | 375 MB/s                    | 115 MB/s             |
+
+The two sets were different packages of 2.6 and 4.7 GB unpacked, and those in S3 may still have been in memory there. In a real build of four NixOS systems and a few packages, the pods downloaded 36 GB, 31 GB of it from the internet, and the last system began to build after 4.5 minutes. At 375 MB/s, 36 GB take about 1.5 minutes. That is an estimate.
+
+#### What a pod sees
+
+Only `/worker/v1/cache` changes, which pods ask first already:
+
+1. Nix asks for a path. If no scope that the pod may read has it, the server looks among the kept packages, and then asks the upstream caches.
+2. The answer has the upstream's own signature, hash, size and references. Only the address of the file is Nixsmith's.
+3. Nix downloads the file from the server. If it is not kept yet, the server gets it from the upstream cache, stores it, and passes it on meanwhile.
+
+- Pods keep the upstream caches in their settings. If the server cannot get a path, it says that it does not have it, and Nix asks the upstream cache itself. So a problem with this makes builds slower, but does not fail them.
+- Nothing changes for `/cache/<name>`. Other machines get upstream packages from upstream, and a public cache does not pass on what belongs to others.
+- Evaluator pods use the same address, so this works for them too.
+
+#### One download for all
+
+After an update, all pods want the same new packages at the same moment. So the download is shared, also between replicas of the server:
+
+- The first request adds a row for the download. Its replica gets the file, cuts it into chunks as for any other NAR, and records each chunk once it is in S3.
+- Everyone who wants the file, also the first, gets the chunks that are there and then each new one. Replicas hear of new chunks from PostgreSQL, as they do of new log lines. So nobody waits for the whole file, and Nix, which gives up after 300 seconds without data, always gets some.
+- A pod that goes away does not stop the download, because others can want it.
+- While it runs, its replica renews the time in the row. If it has not done so for a minute, another replica starts again.
+- If a download fails, the connections to the pods break and the row goes. Nix then tries again.
+- Each replica gets at most 32 files at once. Each can need four chunks of up to 4 MiB in memory, before and after compression, so this needs at most about 1 GiB. Cutting and compressing needs processor time on the server the first time.
+
+#### What can be trusted
+
+- A package is only kept if a key of that upstream cache signed it, as is checked today. The server compares the hash of what it got with the signed one. If it differs, the file is dropped.
+- The server does not sign these packages. Pods check the upstream's signature themselves, so they trust nobody new.
+- Kept packages belong to an upstream cache, which means its address and keys, and not to a scope. A pod only gets those of the upstream caches of its own Cache. So a cache that one flake names is not used for builds of another Cache.
+- Since everyone gets the same signed contents, trusted builds and pull requests can share them. A pull request can make the server keep more packages, but cannot change one. It could find out from the time a download takes that a package was used before. For packages from a cache that it can read anyway, that is acceptable.
+- The file has to be at the upstream cache's own address. A narinfo that names another host is ignored.
+
+#### Storage
+
+The chunks go to `chunks/` like all others, so parts that a package shares with Nixsmith's own results are stored once. New tables:
+
+| Table             | Holds                                                                         |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `kept_packages`   | Upstream cache, store path, object, references, signatures, when last used     |
+| `kept_downloads`  | Upstream cache, store path, which replica gets it, and when it last said so    |
+| `download_chunks` | Which chunks of an unfinished download are there, in their order               |
+
+A kept package is only a copy. It does not count as a result: planning and uploads still ask the upstream caches what they have. Otherwise a result could refer to something that other machines cannot get.
+
+- **Clean-up:** by age and size, starting with what was unused for the longest. Every pod asks for each path it needs, so the last use is known exactly. Something that stays may refer to something that goes, because the server can get that again. As for everything else, nothing that was used in the last two days goes, so for that long it can be more than the limit.
+- **Limits:** for the whole server, since several Caches can use the same upstream cache. They are apart from `retention`, so upstream packages never push out Nixsmith's own results.
+- **Starting from old data:** a kept package with a missing chunk is forgotten. No build starts again because of it.
+- **Second bucket:** kept packages are not copied there.
+
+#### Settings
+
+| Chart value                | Default | Meaning                                             |
+| -------------------------- | ------- | --------------------------------------------------- |
+| `upstreamPackages.keep`    | `true`  | Off: pods ask the upstream caches, as before        |
+| `upstreamPackages.maxSize` | `100Gi` | The most that is kept, as stored in S3              |
+| `upstreamPackages.maxAge`  | `30d`   | How long a package stays after its last use         |
+
+One NixOS desktop needs 8.4 GB from cache.nixos.org, compressed. An update of nixpkgs replaces most of that.
+
+Metrics: how much is kept, how much came from upstream caches, and how much was read from what is kept.
+
+#### What stays slow
+
+- The first build after an update still waits for the internet, but for each package once instead of once for each pod.
+- Each pod still downloads and unpacks everything it needs. At 145 MB/s, a system of 13 GB takes about 1.5 minutes.
+- A single pod is mostly limited by its memory. Linux counts files that are not on disk yet as memory of the pod, and slows the pod down when they become too many for its limit. Measured with 10 GB unpacked, 4.7 GB compressed, twice each:
+
+| Memory limit | Time      | Compressed   |
+| ------------ | --------- | ------------ |
+| 2 GiB        | 70 s      | 67 MB/s      |
+| 4 GiB        | 37 to 58 s | 80 to 125 MB/s |
+| 8 GiB        | 31 to 32 s | 150 MB/s     |
+
+Builder pods start with 2 GiB. They get more when a build needs it, but this does not count the file cache, so downloads never lead to more. The pods in the first table had 4 GiB. With enough memory, unpacking is what takes the time: without the network it was only about a tenth faster, and neither more downloads at once nor a volume instead of the container's file system made a clear difference.
+
+#### What else was considered
+
+- **A volume with a Nix store for all pods:** only one Nix may write to a store at a time. Trusted builds and pull requests would also need separate volumes, and not every cluster has volumes that several nodes can use.
+- **Keeping packages on the nodes:** uses their disks, and helps only when a pod comes to the same node again.
+- **Downloading ahead, once the plan is known:** only helps the first build, and can be added later.
+
 ### Starting from old data
 
 A new cluster can start with the database and the bucket of an old one. Everything else is in git and in the admin's secrets, so nothing that lasts is only in the cluster. The two do not have to be from the same moment.
@@ -457,7 +551,7 @@ Measured in December 2026 on a small Talos cluster, in an empty pod on another n
 | Unpacking those to disk              | 3.8 s  |
 | Normal Nix fetch, 339 paths, 4.4 GiB | 6.4 s  |
 
-A 37 GB system would take about a minute at that speed. That is an estimate. The files may also have been in memory on the cache's side, and slower clusters will differ.
+A 37 GB system would take about a minute at that speed. That is an estimate. The files may also have been in memory on the cache's side, and slower clusters will differ. A newer measurement, with several pods at once, is under [packages from upstream caches](#packages-from-upstream-caches).
 
 ## Kubernetes resources
 
