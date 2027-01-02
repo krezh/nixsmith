@@ -46,6 +46,8 @@ in
       "servicelb"
       "traefik"
     ];
+    # Until a node reports again that it is ready, k3s may not enforce network policies on it.
+    extraKubeletConfig.nodeStatusReportFrequency = "10s";
     extraFlags = [
       "--flannel-iface eth1"
     ]
