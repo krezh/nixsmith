@@ -1,7 +1,7 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["local>krezh/renovate-config"],
-  ignorePaths: ["deploy/chart/values.yaml", "tests/**"],
+  ignorePaths: ["deploy/chart/values.yaml", "tests/**", "vendor/**"],
   postUpdateOptions: ["helmUpdateSubChartArchives"],
   nix: {
     enabled: true,
@@ -40,7 +40,7 @@
     {
       // These need one exact version of wasm-bindgen, and move along with it.
       matchManagers: ["cargo"],
-      matchPackageNames: ["js-sys", "web-sys"],
+      matchPackageNames: ["js-sys", "wasm-bindgen-futures", "web-sys"],
       enabled: false,
     },
     {
