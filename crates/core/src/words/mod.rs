@@ -5,6 +5,7 @@ mod builds;
 mod failures;
 mod names;
 mod output_name;
+mod quotes;
 mod states;
 mod version;
 
@@ -16,5 +17,6 @@ pub use builds::{
 pub use failures::failure;
 pub use names::{NAMES, output_names, several};
 pub use output_name::OutputName;
+pub use quotes::quotes;
 pub use states::{build_state, work_state};
 pub use version::{nixos_version, version};

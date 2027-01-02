@@ -1,11 +1,12 @@
+use std::cell::RefCell;
 use std::error::Error;
 use std::io;
 use std::path::Path;
 
 use nixsmith_core::{EvaluationJob, EventBatch, StorePath, WorkerEvent};
 use nixsmith_eval::{
-    Evaluation, EvaluationError, FlakeConfig, Graph, NixLines, Output, evaluate, fetch_inputs,
-    fetched_inputs,
+    Evaluation, EvaluationError, FlakeConfig, Graph, NixLines, Output, Warnings, evaluate,
+    fetch_inputs, fetched_inputs,
 };
 use nixsmith_worker::{
     JobError, LogBuffer, NixSettings, Server, ServerError, UploadError, WORK_FOLDER, read_job,
@@ -83,9 +84,13 @@ async fn work(job: &EvaluationJob, server: &Server, mut printed: NixLines) -> Re
         memory,
     };
     let log = LogBuffer::new(None, job.log_limit);
+    let warnings = RefCell::new(Warnings::default());
     let evaluate = async {
         let outputs = async {
-            let log = |line: &str| log.add(line);
+            let log = |line: &str| {
+                warnings.borrow_mut().read(line);
+                log.add(line);
+            };
             for name in &config.ignored {
                 log(&format!("The flake's setting {name:?} is not used"));
             }
@@ -111,10 +116,13 @@ async fn work(job: &EvaluationJob, server: &Server, mut printed: NixLines) -> Re
     let send = log.send(async |part| server.send_log(&part).await);
     let (outputs, sent) = tokio::join!(evaluate, send);
     sent?;
+    let warnings = warnings.into_inner().found();
+    let warned = (!warnings.is_empty()).then_some(WorkerEvent::Warned { warnings });
+    let mut events = Vec::from_iter(warned);
     let outputs = match outputs {
         Ok(outputs) => outputs,
         Err(EvaluationError::Flake(error)) => {
-            let events = vec![WorkerEvent::Finished { error: Some(error) }];
+            events.push(WorkerEvent::Finished { error: Some(error) });
             server.send_events(&EventBatch { first, events }).await?;
             return Ok(());
         }
@@ -129,7 +137,7 @@ async fn work(job: &EvaluationJob, server: &Server, mut printed: NixLines) -> Re
     let uploaded = upload_derivations(server, &graph.order).await?;
     info!(all = graph.order.len(), uploaded, "derivations");
 
-    let events: Vec<WorkerEvent> = outputs.into_iter().map(|o| event(o, &graph)).collect();
+    events.extend(outputs.into_iter().map(|output| event(output, &graph)));
     let next = first + events.len() as u64;
     server.send_all_events(first, events).await?;
     let needed = server.needed().await?;

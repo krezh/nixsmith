@@ -2,13 +2,14 @@ use std::collections::{BTreeSet, HashMap};
 
 use nixsmith_core::views::{
     BuildDetails, BuildSummary, DerivationDetails, OutputDetails, Period, PodDetails, Progress,
-    WaitsFor, WorkState,
+    WaitsFor, Warning, WorkState,
 };
 use sqlx::{FromRow, query_as};
 
 use super::decode::{Unsigned, decode};
 use super::shared_work::SharedWork;
 use crate::Database;
+use crate::warnings::warnings;
 
 /// How many finished steps are shown next to those that are being built.
 const LAST_STEPS: usize = 10;
@@ -24,6 +25,7 @@ pub struct BuildWork {
     /// The pods of each step, oldest first.
     pods: HashMap<i64, Vec<Pod>>,
     evaluation: Option<Period>,
+    warnings: Vec<Warning>,
     in_caches: Option<i64>,
 }
 
@@ -123,6 +125,7 @@ impl Database {
                 started_at,
                 finished_at,
             }),
+            warnings: warnings(self.pool(), build).await?,
             in_caches: in_caches.await?.and_then(|(count,)| count),
             ..BuildWork::default()
         };
@@ -151,6 +154,7 @@ impl BuildWork {
         Ok(BuildDetails {
             build,
             evaluation: self.evaluation,
+            warnings: self.warnings.clone(),
             shared: Progress {
                 steps: Vec::new(),
                 ..self.progress(&shared.derivations(), None)?

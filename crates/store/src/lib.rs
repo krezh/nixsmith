@@ -38,6 +38,7 @@ mod storage_check;
 mod token;
 mod upstream_paths;
 mod views;
+mod warnings;
 mod webhooks;
 
 pub use attempts::{Attempt, AttemptToken, Ending, Work};

@@ -35,8 +35,10 @@ fn details(state: BuildState, outputs: Vec<OutputDetails>) -> BuildDetails {
                 failed: 1,
                 ..OutputCounts::default()
             },
+            warnings: 0,
         },
         evaluation: None,
+        warnings: Vec::new(),
         shared: Progress::default(),
         shared_derivations: Vec::new(),
         derivations_in_caches: None,

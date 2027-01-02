@@ -21,6 +21,7 @@ fn build(state: BuildState, total: u64, failed: u64) -> BuildSummary {
             failed,
             ..OutputCounts::default()
         },
+        warnings: 0,
     }
 }
 

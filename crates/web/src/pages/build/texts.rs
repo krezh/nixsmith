@@ -1,5 +1,5 @@
 use nixsmith_core::views::{OutputDetails, Period, WorkState};
-use nixsmith_core::words::{duration, nixos_version, sentence, version, work_state};
+use nixsmith_core::words::{duration, nixos_version, sentence, several, version, work_state};
 
 use super::outputs::{Kind, Named};
 
@@ -25,16 +25,6 @@ pub fn state_text(output: &OutputDetails) -> String {
             format!("Not built, {} failed", without_version(path))
         }
         state => work_state(state).into(),
-    }
-}
-
-/// Such as `mars, venus and 3 more`. `names` has at least the first three of them.
-pub fn several(names: &[impl AsRef<str>], total: usize) -> String {
-    let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
-    match names.as_slice() {
-        [first, second, ..] if total > 3 => format!("{first}, {second} and {} more", total - 2),
-        [all @ .., last] if !all.is_empty() => format!("{} and {last}", all.join(", ")),
-        names => names.join(", "),
     }
 }
 

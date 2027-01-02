@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::StorePath;
+use crate::views::Warning;
 
 /// What an evaluator pod gets to do. It is in the pod's secret, together with its token.
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -79,6 +80,10 @@ pub enum WorkerEvent {
     CachesNamed {
         urls: Vec<String>,
         public_keys: Vec<String>,
+    },
+    /// What the flake warned about.
+    Warned {
+        warnings: Vec<Warning>,
     },
     OutputFound {
         attribute: String,

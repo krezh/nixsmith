@@ -38,6 +38,7 @@ struct Row {
     in_cache: i64,
     failed: i64,
     skipped: i64,
+    warnings: i64,
 }
 
 impl Database {
@@ -78,7 +79,8 @@ impl BuildFilter {
                  builds.reason,
                  extract(epoch FROM coalesce(retried_at, builds.created_at))::bigint AS started_at,
                  extract(epoch FROM finished_at)::bigint AS finished_at,
-                 total, succeeded, in_cache, failed, skipped
+                 total, succeeded, in_cache, failed, skipped,
+                 (SELECT count(*) FROM build_warnings WHERE build_id = builds.id) AS warnings
              FROM builds
              JOIN repos ON repos.id = builds.repo_id
              CROSS JOIN LATERAL (
@@ -163,6 +165,7 @@ async fn summaries(
                     failed: row.failed.unsigned(),
                     skipped: row.skipped.unsigned(),
                 },
+                warnings: row.warnings.unsigned(),
             })
         })
         .collect()

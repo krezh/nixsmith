@@ -9,7 +9,7 @@ use super::job::job;
 use super::shared_cells::{failed, quiet, shared_job};
 use super::shared_list::{Hidden, Parts, Shared};
 use crate::arrange::Arranger;
-use crate::parts::{chevron, each, fold};
+use crate::parts::{each, more};
 
 /// The cells of everything that is shared. `is_flat` shows what was built without a button.
 pub fn shared_plate(
@@ -110,33 +110,6 @@ pub fn shared_plate(
             {more(not_built, not_built_title, not_built_list)}
             {built_part}
         </div>
-    }
-}
-
-/// Opens the others of one kind, if there are any.
-fn more<V: IntoView + 'static>(
-    count: Memo<u64>,
-    title: impl Fn() -> String + Copy + Send + Sync + 'static,
-    content: impl Fn() -> V + Copy + Send + 'static,
-) -> impl IntoView {
-    let is_open = RwSignal::new(false);
-    let has_any = Memo::new(move |_| count.get() > 0);
-    move || {
-        has_any.get().then(|| {
-            view! {
-                <div class="more" class:open=is_open>
-                    <button
-                        class="sh"
-                        aria-expanded=move || is_open.get().to_string()
-                        on:click=move |_| is_open.update(|is_open| *is_open = !*is_open)
-                    >
-                        <b>{title}</b>
-                        {chevron()}
-                    </button>
-                    {fold(move || is_open.get(), content)}
-                </div>
-            }
-        })
     }
 }
 

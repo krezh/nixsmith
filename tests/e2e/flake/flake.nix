@@ -56,7 +56,7 @@
         };
       };
 
-      checks.${system}.check = usesShared "check";
+      checks.${system}.check = builtins.warn "'old' has been renamed to 'check'" (usesShared "check");
 
       devShells.${system}.default = usesShared "shell";
 
