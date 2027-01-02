@@ -10,7 +10,7 @@ use crate::{BundleId, ChunkId, Database, LogKey, ObjectStorage};
 const BATCH: i64 = 1000;
 
 impl Database {
-    /// Deletes NARs that are in no cache and were not used for a day. Returns how many.
+    /// Deletes NARs that are in no cache, belong to no kept package and were not used for a day. Returns how many.
     pub async fn delete_unused_objects(&self) -> Result<u64, sqlx::Error> {
         let mut total = 0;
         loop {
@@ -20,6 +20,7 @@ impl Database {
                      SELECT id FROM objects
                      WHERE last_needed_at < now() - interval '1 day'
                          AND NOT EXISTS (SELECT 1 FROM cache_paths WHERE object_id = objects.id)
+                         AND NOT EXISTS (SELECT 1 FROM kept_packages WHERE object_id = objects.id)
                      LIMIT $1 FOR UPDATE SKIP LOCKED)",
             )
             .bind(BATCH)

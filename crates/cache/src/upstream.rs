@@ -21,7 +21,7 @@ pub struct Upstream {
 impl Upstream {
     /// What its answers are remembered under. They depend on the keys, because a path that none
     /// of them signed counts as missing.
-    fn id(&self) -> String {
+    pub(crate) fn id(&self) -> String {
         let mut keys: Vec<String> = self.public_keys.iter().map(ToString::to_string).collect();
         keys.sort_unstable();
         keys.dedup();
@@ -36,10 +36,10 @@ pub enum UpstreamError {
         upstream: String,
         source: reqwest::Error,
     },
-    #[error("the upstream cache {upstream} gave an unusable answer for {path}")]
+    #[error("the upstream cache {upstream} gave an unusable answer for {hash}")]
     Answer {
         upstream: String,
-        path: StorePath,
+        hash: String,
         source: InvalidNarInfo,
     },
     #[error(transparent)]
@@ -209,22 +209,29 @@ impl UpstreamClient {
         Ok((path, None, answers))
     }
 
-    /// A path without a signature by one of the upstream's keys counts as missing, since
-    /// machines would refuse it.
     async fn ask(
         &self,
         upstream: &Upstream,
         path: &StorePath,
     ) -> Result<Option<PathInfo>, UpstreamError> {
+        let answer = self.nar_info(upstream, path.hash()).await?;
+        Ok(answer
+            .map(|answer| answer.info)
+            .filter(|info| info.path == *path))
+    }
+
+    /// A path without a signature by one of the upstream's keys counts as missing, since
+    /// machines would refuse it.
+    pub(crate) async fn nar_info(
+        &self,
+        upstream: &Upstream,
+        hash: &str,
+    ) -> Result<Option<NarInfo>, UpstreamError> {
         let request_error = |source| UpstreamError::Request {
             upstream: upstream.url.clone(),
             source,
         };
-        let url = format!(
-            "{}/{}.narinfo",
-            upstream.url.trim_end_matches('/'),
-            path.hash()
-        );
+        let url = format!("{}/{hash}.narinfo", upstream.url.trim_end_matches('/'));
         let response = self.http.get(url).send().await.map_err(request_error)?;
         // Caches in S3 answer 403 for missing files if they may not be listed.
         if matches!(
@@ -237,14 +244,14 @@ impl UpstreamClient {
         let text = response.text().await.map_err(request_error)?;
         let answer: NarInfo = text.parse().map_err(|source| UpstreamError::Answer {
             upstream: upstream.url.clone(),
-            path: path.clone(),
+            hash: hash.into(),
             source,
         })?;
-        let trusted = answer.info.path == *path
+        let trusted = answer.info.path.hash() == hash
             && upstream.public_keys.iter().any(|key| {
                 let mut signatures = answer.signatures.iter();
                 signatures.any(|signature| key.verifies(&answer.info, signature))
             });
-        Ok(trusted.then_some(answer.info))
+        Ok(trusted.then_some(answer))
     }
 }
