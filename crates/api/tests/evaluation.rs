@@ -537,6 +537,43 @@ async fn a_new_attempt_starts_over(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_build_has_the_warnings_of_its_newest_evaluation(pool: PgPool) {
+    let server = Server::start(pool).await;
+    let pod = Pod::evaluator(&server, "private", None).await;
+    let build = query_scalar("SELECT id FROM builds");
+    let build: i64 = build.fetch_one(&server.pool).await.unwrap();
+    let warned = |texts: &[&str]| {
+        let warnings = texts.iter().map(|text| json!({"text": text, "times": 5}));
+        json!([{"type": "warned", "warnings": warnings.collect::<Vec<_>>()}])
+    };
+    let shown = async || {
+        let database = &server.database;
+        let summary = database.build_summary(build, false).await.unwrap().unwrap();
+        let count = summary.warnings;
+        let work = database.build_work(build).await.unwrap();
+        let warnings = work.details(summary).unwrap().warnings;
+        assert!(warnings.iter().all(|warning| warning.times == 5));
+        let texts = warnings.into_iter().map(|warning| warning.text);
+        (count, texts.collect::<Vec<String>>())
+    };
+    assert_eq!(shown().await, (0, vec![]));
+    assert_eq!(events(&pod, 1, warned(&["b is old", "a is old"])).await, OK);
+    let both = vec!["b is old".to_owned(), "a is old".to_owned()];
+    assert_eq!(shown().await, (2, both));
+
+    let ending = nixsmith_store::Ending::Lost;
+    let ended = server.database.end_attempt(pod.attempt, ending, None);
+    ended.await.unwrap();
+    let pod = Pod::start(&server, Work::Evaluation(build)).await;
+    assert_eq!(shown().await, (0, vec![]));
+    assert_eq!(events(&pod, 1, warned(&["a is old"])).await, OK);
+    // Also if nothing can be built.
+    let error = json!([{"type": "finished", "error": "syntax error"}]);
+    assert_eq!(events(&pod, 2, error).await, OK);
+    assert_eq!(shown().await, (1, vec!["a is old".to_owned()]));
+}
+
+#[sqlx::test(migrations = false)]
 async fn caches_of_a_flake_are_used_if_its_repo_accepts_them(pool: PgPool) {
     let server = Server::start(pool).await;
     serve_repo(&server, "private", FakeHost::new("http://git")).await;

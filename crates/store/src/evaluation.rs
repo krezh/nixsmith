@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::events::new_events;
 use crate::flake_caches::save_flake_caches;
 use crate::pushes::first_line;
+use crate::warnings::save_warnings;
 use crate::{Database, RecordEventsError, ScopeId};
 
 impl Database {
@@ -43,6 +44,9 @@ async fn record(
         }
         WorkerEvent::CachesNamed { urls, public_keys } => {
             save_flake_caches(connection, build, urls, public_keys).await?;
+        }
+        WorkerEvent::Warned { warnings } => {
+            save_warnings(connection, build, warnings).await?;
         }
         WorkerEvent::OutputFound {
             attribute,

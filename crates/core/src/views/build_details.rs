@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::BuildSummary;
+use super::{BuildSummary, Warning};
 
 /// How far an output or a derivation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -28,6 +28,9 @@ pub struct BuildDetails {
     pub build: BuildSummary,
     /// The newest evaluation of the flake.
     pub evaluation: Option<Period>,
+    /// What the flake warned about meanwhile.
+    #[serde(default)]
+    pub warnings: Vec<Warning>,
     /// What several outputs need, which is built once for all of them. Without what is an output
     /// itself.
     pub shared: Progress,

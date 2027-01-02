@@ -8,6 +8,7 @@ mod each;
 mod fold;
 mod loading;
 mod log_box;
+mod more;
 mod state;
 mod title;
 
@@ -19,5 +20,6 @@ pub use each::each;
 pub use fold::{chevron, fold};
 pub use loading::loading;
 pub use log_box::LogBox;
+pub use more::more;
 pub use state::state;
 pub use title::commit_title;

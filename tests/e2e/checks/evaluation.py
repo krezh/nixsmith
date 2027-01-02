@@ -55,6 +55,11 @@ with subtest("Pods evaluate and build every output of the test flake"):
         ],
     )
 
+with subtest("What the flake warns about is kept with the build"):
+    shown = json.loads(api(f"builds/{build}"))
+    t.assertEqual([warning["text"] for warning in shown["warnings"]], ["'old' has been renamed to 'check'"])
+    t.assertEqual(shown["build"]["warnings"], 1)
+
 with subtest("The git host shows the result, with a link to the log of what failed"):
     statuses = wait_for_status(head, "failure", "broken failed, built machine, check and 4 more", count=2)
     t.assertEqual(set(statuses), {"nixsmith", "nixsmith: packages.x86_64-linux.broken"})

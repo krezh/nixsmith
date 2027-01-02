@@ -131,6 +131,7 @@ Private flake inputs need extra credentials on the Repository resource. The eval
 - With `acceptFlakeConfig`, trusted evaluations use the caches, their keys, the experimental features and `allow-import-from-derivation` of the flake's `nixConfig`, and report the caches. Other settings could turn off the sandbox or read the pod's tokens, so they are ignored. These count as upstreams of the whole Cache, because its repos share steps and results. They do for a week after they were last named, so that builds that rely on them can finish, or until the setting is turned off. Pods of untrusted builds use them too, but cannot add any. The server's own caches are left out.
 - A derivation whose `.drv` file is larger than 16 MiB cannot be built. Only the outputs that need it fail.
 - What Nix prints is passed on as it comes, and only its end is kept for the reason of a failure.
+- Lines that start with `evaluation warning:` are also kept with the build, each only once and with how often it came, and at most 100 of them. The web UI shows them without opening the log. Of a longer warning this is the first line, because Nix does not mark where it ends. A build with warnings still succeeds.
 - Content-addressed derivations whose output path is unknown before building are refused with a clear message in the first version.
 
 ### Memory of an evaluation
@@ -257,6 +258,7 @@ Retries skip finished derivations whose results are still in a cache. What clean
 | `builds`               | Repo, commit, scope, state, reason. Unique per repo, commit and scope                                                                               |
 | `build_refs`           | Branches and pull requests that point to a build, with a pull request's target branch                                                               |
 | `outputs`              | Build, attribute, system, derivation, state, evaluation error                                                                                       |
+| `build_warnings`       | Build, text, and how often the flake printed it                                                                                                     |
 | `derivations`          | Path, name, system, required features, sources, and the hash that output paths of others follow from. Filled only from files the server has checked |
 | `scope_derivations`    | Which scope has which derivation, and in which bundle its `.drv` file is, if it was needed                                                          |
 | `derivation_bundles`   | Files in S3 with `.drv` files, and when last needed                                                                                                 |
@@ -617,7 +619,7 @@ All under `/worker/v1`, with the attempt's token.
 
 | Endpoint                                        | Does                                                                                                                                                             |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /events`                                  | A numbered list from an evaluator: `output_found`, `output_failed`, `output_skipped`, `finished`. Answers 401 once the attempt has ended, and the pod then stops |
+| `POST /events`                                  | A numbered list from an evaluator: `warned`, `output_found`, `output_failed`, `output_skipped`, `finished`. Answers 401 once the attempt has ended, and the pod then stops |
 | `POST /step/events`                             | The same from a builder: `started`, `succeeded`, `failed`, `finished`                                                                                            |
 | `POST /step/memory`                             | How much memory a builder has, and whether it needs more                                                                                                         |
 | `GET /step`, `GET /step/recipes`                | What a builder has to build with the paths it needs, and a stream of the `.drv` files                                                                            |

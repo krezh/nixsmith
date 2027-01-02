@@ -29,10 +29,12 @@ pub fn draw(list: &Element) {
     // The last one is on top where lines share the same way.
     order.reverse();
     order.sort_by_key(|line| match line.look.as_str() {
-        "done" | "hit" => 1,
-        "run" => 2,
-        "bad" => 3,
-        _ => 0,
+        // Only its own branch has its color.
+        "warn" => 0,
+        "done" | "hit" => 2,
+        "run" => 3,
+        "bad" => 4,
+        _ => 1,
     });
     let running: Vec<&Line> = lines.iter().filter(|line| line.look == "run").collect();
     if before.as_deref() == Some(&looks) {

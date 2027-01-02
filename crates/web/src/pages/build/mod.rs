@@ -21,6 +21,7 @@ mod slots;
 mod steps;
 mod texts;
 mod tree;
+mod warnings;
 mod wires;
 
 pub use page::Build;

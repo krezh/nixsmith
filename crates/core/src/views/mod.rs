@@ -10,6 +10,7 @@ mod program_login;
 mod push;
 mod repo;
 mod viewer;
+mod warning;
 
 pub use build::{BuildPage, BuildRef, BuildState, BuildSummary, OutputCounts, RefKind, StartBuild};
 pub use build_details::{
@@ -22,3 +23,4 @@ pub use program_login::{ProgramSession, UseLoginCode};
 pub use push::{StartPush, StartedPush};
 pub use repo::{Activity, BuildBar, RepoList, RepoProblem, RepoSummary};
 pub use viewer::Me;
+pub use warning::Warning;

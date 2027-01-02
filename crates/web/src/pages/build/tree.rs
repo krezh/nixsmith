@@ -11,6 +11,7 @@ use super::evaluation::evaluation;
 use super::outputs::{Kind, Named, look, outputs};
 use super::section::section;
 use super::shared::{shared, shared_look};
+use super::warnings::warnings;
 use super::wires::draw;
 use crate::parts::each;
 use crate::size::on_resize;
@@ -36,6 +37,11 @@ pub fn tree(
     });
     let has_shared =
         Memo::new(move |_| details.read().shared.total > 0 && wanted.read().is_empty());
+    let warned = Memo::new(move |_| match wanted.read().is_empty() {
+        true => details.read().warnings.clone(),
+        false => Vec::new(),
+    });
+    let has_warnings = Memo::new(move |_| !warned.read().is_empty());
     // What failed and is shown itself.
     let explained = Memo::new(move |_| {
         let found = found.read();
@@ -133,6 +139,7 @@ pub fn tree(
         {search}
         <ul class="tree" class:live=is_live node_ref=list>
             {evaluation(context, details)}
+            {move || has_warnings.get().then(|| warnings(warned))}
             {move || has_shared.get().then(|| shared(context, details))}
             {sections}
             {move || has_cached.get().then(|| cached(in_cache, total, is_searching))}

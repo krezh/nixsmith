@@ -69,6 +69,8 @@ fn one(
     // The default branch is not worth a word.
     let from = Some(from(&build)).filter(|from| !from.is_empty() && Some(from) != branch.as_ref());
     let from = number.map(|number| format!("#{number}")).or(from);
+    let warnings = (build.warnings > 0)
+        .then(|| view! { <span class="warn">{count(build.warnings, "warning")}</span> });
     let start = time_of_day(build.started_at);
     let length = {
         let build = build.clone();
@@ -82,7 +84,11 @@ fn one(
         {name}
         <span class="num length">{length}</span>
         <span class="num">{start}</span>
-        <span class="m"><span><b>{state}</b>{more}</span><span class="from">{from}</span></span>
+        <span class="m">
+            <span><b>{state}</b>{more}</span>
+            {warnings}
+            <span class="from">{from}</span>
+        </span>
     }
 }
 

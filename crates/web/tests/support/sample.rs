@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use nixsmith_core::views::{
     Activity, BuildBar, BuildDetails, BuildRef, BuildState, BuildSummary, CacheDetails,
     DerivationDetails, Me, OutputCounts, OutputDetails, Period, PodDetails, Progress, PushedName,
-    RefKind, RepoList, RepoProblem, RepoSummary, WaitsFor, WorkState,
+    RefKind, RepoList, RepoProblem, RepoSummary, WaitsFor, Warning, WorkState,
 };
 
 use super::world::{Log, World};
@@ -40,6 +40,7 @@ pub fn named(name: &str) -> World {
         "one" => one_system(),
         "busy" => busy(),
         "cached" => cached(),
+        "warnings" => warned(),
         "sharing" => super::sharing::sharing(),
         "unshared" => super::sharing::broken(),
         _ => full(),
@@ -257,6 +258,43 @@ fn finished() -> World {
     world
 }
 
+/// The flake still uses old names.
+fn warned() -> World {
+    let mut world = finished();
+    let warnings = [
+        (
+            "'fonts.mono' has been renamed to/replaced by 'fonts.monospace'",
+            5,
+        ),
+        (
+            "'system' has been renamed to/replaced by 'stdenv.hostPlatform.system'",
+            1400,
+        ),
+        (
+            "The option `services.xserver.displayManager.gdm.enable' defined in \
+             `/nix/store/00000000000000000000000000000000-source/modules/desktop/login.nix' has \
+             been renamed to `services.displayManager.gdm.enable'.",
+            3,
+        ),
+        ("'mesa.drivers' is deprecated, use 'mesa' instead", 2),
+        (
+            "laptop: system.stateVersion is not set, defaulting to 27.05",
+            1,
+        ),
+    ];
+    let warnings = warnings.map(|(text, times)| Warning {
+        text: text.into(),
+        times,
+    });
+    let details = world.details.get_mut(&BUILD).unwrap();
+    details.warnings = warnings.into();
+    details.build.warnings = 5;
+    let build = details.build.clone();
+    world.builds[0] = build;
+    world.builds[4].warnings = 1;
+    world
+}
+
 /// Everything that was still being built is done.
 pub fn finish(world: &mut World) {
     let details = world.details.get_mut(&BUILD).unwrap();
@@ -304,6 +342,7 @@ fn build(id: i64, state: BuildState, title: &str, commit: &str, times: (i64, i64
         started_at: now() - times.0 - times.1,
         finished_at: (!is_running).then(|| now() - times.0),
         outputs: OutputCounts::default(),
+        warnings: 0,
     }
 }
 
@@ -622,6 +661,7 @@ fn details() -> BuildDetails {
     BuildDetails {
         build: builds().remove(0),
         evaluation: period(84 * MINUTE, 82 * MINUTE),
+        warnings: Vec::new(),
         shared: Progress {
             total: 421,
             succeeded: 421,

@@ -28,6 +28,7 @@ fn build(state: BuildState, total: u64, succeeded: u64, failed: u64) -> BuildSum
             failed,
             ..OutputCounts::default()
         },
+        warnings: 0,
     }
 }
 

@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use nixsmith_core::views::Period;
-use nixsmith_core::words::stopwatch;
+use nixsmith_core::words::{several, stopwatch};
 
 use super::context::Context;
 use super::failure::log_end;
 use super::job::Job;
 use super::shared_list::Shared;
-use super::texts::{several, took};
+use super::texts::took;
 use crate::clock::use_clock;
 use crate::shown_state::Look;
 

@@ -29,6 +29,9 @@ pub struct BuildSummary {
     pub started_at: i64,
     pub finished_at: Option<i64>,
     pub outputs: OutputCounts,
+    /// How many different warnings its evaluation had.
+    #[serde(default)]
+    pub warnings: u64,
 }
 
 /// A branch or pull request that points to the build, or did.

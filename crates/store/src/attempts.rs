@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::plans::trust;
 use crate::scheduling_lock::lock_scheduling;
 use crate::token::{hash, new_token};
+use crate::warnings::forget_warnings;
 use crate::{Database, ScopeId};
 
 /// What a pod does.
@@ -82,6 +83,7 @@ impl Database {
                 .bind(build)
                 .execute(&mut *transaction)
                 .await?;
+            forget_warnings(&mut transaction, build).await?;
         }
         let id = query_scalar(
             "INSERT INTO attempts (step_id, evaluated_build_id, token_hash)

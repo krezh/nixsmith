@@ -32,9 +32,11 @@
   --blue2: #0848cc;
   --red: #c9241c;
   --green: #137a43;
+  --amber: #a85800;
   /* Of lines and stops. */
   --good: light-dark(#178a4c, #2fa866);
   --fail: light-dark(#c9241c, #e0362d);
+  --alert: light-dark(#d07a00, #e8921c);
   /* Of text. */
   --run: light-dark(#0a5cff, #7fa8ff);
   --bad: light-dark(#c9241c, #ff7d72);

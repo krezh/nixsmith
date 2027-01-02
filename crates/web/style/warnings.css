@@ -1,0 +1,48 @@
+/* What the flake warned about. The build is fine, so only the way to it has another color. */
+[data-look="warn"]>.stop {
+  border-color: var(--alert);
+  background: var(--alert);
+}
+.net .warn {
+  stroke: var(--alert);
+}
+.warns ul {
+  display: grid;
+  gap: 1px;
+}
+.warns li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+  padding: 11px 20px;
+  background: var(--amber);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  line-height: 24px;
+}
+.warns p {
+  margin: 0;
+  flex: 1 1 300px;
+  overflow-wrap: anywhere;
+}
+.warns li b {
+  font-weight: 700;
+}
+.warns li span {
+  flex: none;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.warns .more {
+  margin-top: 1px;
+}
+.warns .more ul {
+  padding-top: 1px;
+}
+.m>.warn {
+  display: inline-block;
+  white-space: nowrap;
+  color: var(--warn);
+  font-weight: 600;
+}
