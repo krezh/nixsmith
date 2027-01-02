@@ -39,6 +39,7 @@ pub fn named(name: &str) -> World {
         "evaluating" => evaluating(),
         "one" => one_system(),
         "busy" => busy(),
+        "downloading" => downloading(),
         "cached" => cached(),
         "warnings" => warned(),
         "sharing" => super::sharing::sharing(),
@@ -184,6 +185,34 @@ fn busy() -> World {
     }
     for name in ["hello", "figlet", "tmux"] {
         build_package(&mut world, name);
+    }
+    world
+}
+
+/// A system and a package whose pods still get what they need, and a system whose pod builds
+/// something else for it first.
+fn downloading() -> World {
+    let mut world = busy();
+    let details = world.details.get_mut(&BUILD).unwrap();
+    for output in &mut details.outputs {
+        let name = output.attribute.rsplit('.').next().unwrap();
+        if matches!(name, "mars" | "laptop" | "figlet") {
+            output.state = WorkState::Waiting;
+        }
+        if matches!(name, "laptop" | "figlet") {
+            output.progress = Progress {
+                total: output.progress.total,
+                pods: vec![pod("worker-1", 97, (0.4, 8), 0)],
+                ..Progress::default()
+            };
+        }
+        if matches!(name, "installer" | "tmux") {
+            output.state = WorkState::Waiting;
+            output.progress = Progress {
+                total: output.progress.total,
+                ..Progress::default()
+            };
+        }
     }
     world
 }

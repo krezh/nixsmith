@@ -1,12 +1,14 @@
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use nixsmith_core::views::WorkState;
+use nixsmith_core::words::stopwatch;
 
 use super::context::Context;
 use super::outputs::Named;
 use super::pod::{place, troubles};
 use super::steps::steps;
 use super::texts::version_text;
+use crate::clock::use_clock;
 
 /// A NixOS system that is being built.
 pub fn host(
@@ -38,8 +40,15 @@ pub fn host(
             Some(format!("{}: {line}", step.name))
         });
         line.or(first)
-            .unwrap_or_else(|| "Waiting for what it needs".into())
+            .unwrap_or_else(|| "Downloading what it needs".into())
     });
+    let downloads_since = Memo::new(move |_| output.read().downloads_since());
+    let clock = use_clock();
+    let time = move || {
+        let since = downloads_since.get()?;
+        let text = clock.text(move |now| format!(", {}", stopwatch(now - since)));
+        Some(text.get())
+    };
     let on_key = {
         let flip = flip.clone();
         move |event: KeyboardEvent| {
@@ -55,8 +64,9 @@ pub fn host(
     };
     let strip = move || {
         let flip = flip.clone();
-        (!is_open.get())
-            .then(|| view! { <div class="term" on:click=move |_| flip()>{newest}</div> })
+        // An open one shows its steps instead, once there is one.
+        (!is_open.get() || downloads_since.get().is_some())
+            .then(|| view! { <div class="term" on:click=move |_| flip()>{newest}{time}</div> })
     };
     let open_steps = {
         let attribute = attribute.clone();

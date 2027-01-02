@@ -14,9 +14,12 @@
   order: -1;
 }
 .cell.host {
+  display: flex;
+  flex-direction: column;
   padding: 0;
 }
 .host .me {
+  flex: 1 0 auto;
   cursor: pointer;
   padding: 20px 22px 0;
 }

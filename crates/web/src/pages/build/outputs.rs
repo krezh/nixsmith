@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use nixsmith_core::views::{BuildDetails, OutputDetails, WorkState};
+use nixsmith_core::views::{BuildDetails, OutputDetails, PodDetails, WorkState};
 use nixsmith_core::words::OutputName;
 
 use crate::shown_state::{Look, Shown as _};
@@ -56,7 +56,29 @@ pub struct Named {
 
 impl Named {
     pub fn look(&self) -> Look {
-        self.details.state.shown().0
+        match self.details.state {
+            WorkState::Waiting if self.pod().is_some() => Look::Running,
+            state => state.shown().0,
+        }
+    }
+
+    /// The one that works on it now. It can build something that the output needs, while the
+    /// output itself still waits.
+    fn pod(&self) -> Option<&PodDetails> {
+        let mut pods = self.details.progress.pods.iter();
+        pods.find(|pod| pod.is_running && pod.node.is_some())
+    }
+
+    /// Since when its pod gets what the next derivation needs. Nothing if it does not.
+    pub fn downloads_since(&self) -> Option<i64> {
+        let pod = self.pod()?;
+        let steps = &self.details.progress.steps;
+        let is_building = steps.iter().any(|step| step.state == WorkState::Building);
+        if self.details.state != WorkState::Waiting || is_building {
+            return None;
+        }
+        let finished = steps.iter().filter_map(|step| step.finished_at).max();
+        Some(pod.started_at.max(finished.unwrap_or_default()))
     }
 
     /// Nothing had to be built for it.
@@ -111,12 +133,13 @@ pub fn look(outputs: &[Named]) -> Look {
         .unwrap_or(Look::Done)
 }
 
-/// Such as `5 building, 5 waiting, 28 built`.
+/// Such as `5 building, 2 downloading, 5 waiting, 28 built`.
 pub fn counts(outputs: &[Named]) -> String {
     let words = |output: &Named| match output.details.state {
         WorkState::Failed | WorkState::DependencyFailed => "failed",
-        WorkState::Building => "building",
-        WorkState::Waiting => "waiting",
+        WorkState::Waiting if output.downloads_since().is_some() => "downloading",
+        WorkState::Waiting if !output.is_running() => "waiting",
+        WorkState::Waiting | WorkState::Building => "building",
         WorkState::Cancelled => "cancelled",
         WorkState::Skipped => "not built",
         WorkState::Succeeded => "built",
@@ -124,6 +147,7 @@ pub fn counts(outputs: &[Named]) -> String {
     let order = [
         "failed",
         "building",
+        "downloading",
         "waiting",
         "cancelled",
         "not built",

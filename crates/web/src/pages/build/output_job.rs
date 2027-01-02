@@ -19,17 +19,21 @@ pub fn output_job(output: Memo<Named>) -> Job {
         let running = steps.filter(|step| step.state == WorkState::Building);
         let running: Vec<&String> = running.map(|step| &step.derivation).collect();
         let previous = previous.and_then(Option::as_ref);
-        match details.state {
-            WorkState::Building => {
+        match output.read().is_running() {
+            true => {
                 let same = running.iter().find(|step| Some(**step) == previous);
                 same.or(running.first()).copied().or(previous).cloned()
             }
-            _ => details.derivation.clone(),
+            false => details.derivation.clone(),
         }
     });
     let clock = use_clock();
     let time = Memo::new(move |_| {
         let output = output.read();
+        if let Some(since) = output.downloads_since() {
+            let text = clock.text(move |now| format!("Downloading, {}", stopwatch(now - since)));
+            return text.get();
+        }
         match output.details.progress.period.started_at {
             Some(start) if output.is_running() => {
                 clock.text(move |now| stopwatch(now - start)).get()

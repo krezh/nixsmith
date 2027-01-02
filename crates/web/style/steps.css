@@ -85,6 +85,9 @@
   color: var(--ink);
   padding: 10px 28px 12px;
 }
+.steps:not(:has(li, .old)) {
+  display: none;
+}
 .cell.run .steps span,
 .steps span {
   color: light-dark(#5b5e62, #a9b3c6);
